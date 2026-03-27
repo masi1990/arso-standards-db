@@ -1,0 +1,22 @@
+{
+  "name": "arso-standards-db",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently --shell powershell.exe -n backend,frontend -c blue,green \"npm run dev -w @arso/backend\" \"npm run dev -w @arso/frontend\"",
+    "build": "npm run build -w @arso/backend && npm run build -w @arso/frontend",
+    "start": "npm run start -w @arso/backend && npm run start -w @arso/frontend",
+    "create:super-admin": "npm exec --workspace @arso/backend tsx ../prisma/create-super-admin.ts",
+    "prisma:generate": "node --max-old-space-size=4096 node_modules/prisma/build/index.js generate --schema prisma/schema.prisma",
+    "prisma:migrate": "node --max-old-space-size=4096 node_modules/prisma/build/index.js migrate dev --schema prisma/schema.prisma",
+    "prisma:studio": "node --max-old-space-size=4096 node_modules/prisma/build/index.js studio --schema prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prisma": "^6.6.0"
+  }
+}
+

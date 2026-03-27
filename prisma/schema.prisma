@@ -1,0 +1,799 @@
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Domain enums used across the schema.
+///
+/// Notes:
+/// - These enum values are intentionally stable identifiers; treat them as API/DB contracts.
+/// - Prisma will map them to PostgreSQL enum types.
+
+/// High-level grouping of standards for navigation and filtering.
+enum StandardCategory {
+  Products_Goods
+  Services
+  Tests_Analysis_Sampling
+  Codes_Glossaries_Units
+}
+
+/// Lifecycle status of a standard in ARSO workflows.
+enum StandardStatus {
+  APPROVED_PUBLISHED
+  UNDER_DEVELOPMENT
+}
+
+/// Audit log event types (extend as your product grows).
+enum AuditAction {
+  // Auth/session
+  TOKEN_REQUEST
+  TOKEN_VALIDATE
+  TOKEN_REFRESH
+  TOKEN_REVOKE
+  SESSION_CREATE
+  SESSION_REVOKE
+
+  // Standards browsing
+  SEARCH
+  FILTER
+  STANDARD_VIEW
+  THC_VIEW
+  TARIFFLINE_VIEW
+
+  // Reporting
+  REPORT_GENERATE
+  REPORT_DOWNLOAD
+  REPORT_DELETE
+
+  // Admin operations
+  ADMIN_LOGIN
+  ADMIN_LOGOUT
+  ADMIN_USER_CREATE
+  ADMIN_USER_UPDATE
+  ADMIN_USER_DISABLE
+
+  // Data changes (domain)
+  STANDARD_CREATE
+  STANDARD_UPDATE
+  STANDARD_DELETE
+  MAPPING_CREATE
+  MAPPING_UPDATE
+  MAPPING_DELETE
+}
+
+/// Admin roles used for authorization.
+enum AdminRole {
+  SUPER_ADMIN
+  STANDARD_MANAGER
+  TC_MANAGER
+}
+
+/// Status of a verification workflow item.
+enum VerificationStatus {
+  IN_REVIEW
+  VERIFIED
+}
+
+/// THC classification table.
+///
+/// Purpose:
+/// - Holds THC metadata and provides a parent relationship for `Standard`.
+model THC {
+  /// Surrogate identifier for stable relations.
+  id String @id @default(cuid())
+
+  /// Short external code for the THC (unique).
+  code String @unique
+
+  /// Human-readable name.
+  name String
+
+  /// Optional UI color hint (hex like "#0EA5E9" or semantic name).
+  color String?
+
+  /// Optional committee description.
+  description String?
+
+  /// TC code/name (often used alongside THC in classification datasets).
+  tcCode String?
+  tcName String?
+
+  /// Standards that belong to this THC.
+  standards Standard[]
+
+  /// Technical committees that belong to this THC.
+  technicalCommittees TechnicalCommittee[]
+
+  /// Admin management assignments for this THC.
+  managers THCManager[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@index([tcCode])
+}
+
+/// Technical Committee (TC) under a parent `THC`.
+model TechnicalCommittee {
+  /// Surrogate identifier for stable relations.
+  id String @id @default(cuid())
+
+  /// Unique external code (e.g., "ARSO/TC 12").
+  code String @unique
+
+  /// Human-readable name.
+  name String
+
+  /// Optional description.
+  description String?
+
+  /// Foreign key to `THC`.
+  thcId String
+
+  /// THC relation.
+  thc THC @relation(fields: [thcId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  /// Standards that belong to this technical committee.
+  standards Standard[]
+
+  /// Admin management assignments for this TC.
+  managers TCManager[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([thcId])
+  @@index([code])
+}
+
+/// HS tariff line reference data (customizable per year).
+///
+/// Notes:
+/// - `hsCode` is the natural key.
+/// - `yearlyRates` stores an arbitrary mapping (e.g., {"2024": 2.5, "2025": 3.0}).
+model TariffLine {
+  /// HS code (natural primary key, e.g. "0101.21.00" or "01012100").
+  hsCode String @id
+
+  /// HS heading (first 4 digits) to help grouping.
+  heading String?
+
+  /// Normalized 4-digit heading (digits only). Display example: "5101" -> "51.01".
+  headingDigits String? @db.VarChar(4)
+
+  /// Optional FK to `TariffHeading` (derived from `headingDigits`).
+  headingRef TariffHeading? @relation(fields: [headingDigits], references: [digits], onDelete: SetNull, onUpdate: Cascade)
+
+  /// Description of the tariff line.
+  description String?
+
+  /// Default/base rate when no year override exists.
+  baseRate Decimal? @db.Decimal(10, 4)
+
+  /// Per-year rate overrides and/or structured rate objects.
+  yearlyRates Json?
+
+  /// Unit of measure (e.g., "kg", "l", "unit").
+  unit String?
+
+  /// Date this tariff line becomes effective.
+  effectiveFrom DateTime? @db.Timestamptz(6)
+
+  /// Soft switch for deprecating codes without deleting historical data.
+  isActive Boolean @default(true)
+
+  /// Mappings to standards (junction rows).
+  standardMappings StandardHSMapping[]
+
+  /// Tariff schedule/rate change audit logs.
+  tariffChangeLogs TariffChangeLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([heading])
+  @@index([headingDigits])
+  @@index([isActive])
+  @@index([effectiveFrom])
+}
+
+/// HS Heading reference data (4 digits, displayed with a dot as XX.XX).
+///
+/// Example:
+/// - digits="5101"
+/// - displayCode="51.01"
+/// - description="Wool, not carded or combed."
+model TariffHeading {
+  /// 4-digit HS heading (digits only).
+  digits String @id @db.VarChar(4)
+
+  /// Display code with dot notation ("51.01").
+  displayCode String @db.VarChar(5)
+
+  /// Description of the heading (the 4-digit row in tariff tables).
+  description String?
+
+  /// Tariff lines that belong to this heading.
+  lines TariffLine[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([displayCode])
+  @@index([displayCode])
+}
+
+/// Tariff schedule / rate changes for monitoring and auditability.
+model TariffChangeLog {
+  id String @id @default(cuid())
+
+  /// HS code this change applies to.
+  hsCode String
+
+  /// RATE_CHANGE, NEW_HS, DEPRECATED, DESCRIPTION_UPDATE
+  changeType String
+
+  /// Previous payload (if applicable).
+  oldData Json?
+
+  /// New payload (if applicable).
+  newData Json?
+
+  /// Effective window for this change.
+  effectiveFrom DateTime
+  effectiveTo DateTime?
+
+  /// Whether the change has notified managers.
+  notifiedManagers Boolean @default(false)
+
+  /// Relation to the tariff line.
+  tariffLine TariffLine @relation(fields: [hsCode], references: [hsCode], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([hsCode])
+  @@index([effectiveFrom])
+}
+
+/// A published ARSO standard.
+///
+/// Key relationships:
+/// - Belongs to exactly one `THC`.
+/// - Can map to many `TariffLine` rows via `StandardHSMapping`.
+/// - Can supersede another `Standard` (self relation).
+model Standard {
+  /// Surrogate identifier for relations and stable referencing.
+  id String @id @default(cuid())
+
+  /// ARS number (business identifier). Keep unique.
+  arsNumber String @unique
+
+  /// English title (required).
+  titleEn String
+
+  /// Optional translated titles.
+  titleFr String?
+  titleAr String?
+  titlePt String?
+
+  /// High-level category for filtering/navigation.
+  category StandardCategory
+
+  /// Lifecycle state shown in standards management.
+  status StandardStatus @default(UNDER_DEVELOPMENT)
+
+  /// Publication year (or effective year, depending on your data source).
+  year Int
+
+  /// The owning THC (foreign key).
+  thcId String
+
+  /// Optional technical committee (TC) under the owning THC.
+  tcId String?
+
+  /// TC relation (optional).
+  tc TechnicalCommittee? @relation(fields: [tcId], references: [id])
+
+  /// Version label (e.g., "1", "2", "2024-01", "revA").
+  version String?
+
+  /// Optional relation: this standard is superseded by another standard.
+  supersededById String?
+
+  /// Whether this standard has been verified.
+  isVerified Boolean @default(false)
+
+  /// Optional admin verifier relation (set when verified).
+  verifiedById String?
+  verifiedBy AdminUser? @relation("StandardVerifier", fields: [verifiedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  /// Timestamp when verification happened.
+  verifiedAt DateTime?
+
+  /// THC relation.
+  thc THC @relation(fields: [thcId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  /// Self-relation: points to the replacement standard (if any).
+  supersededBy Standard? @relation("StandardSupersession", fields: [supersededById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  /// Reverse side of supersession: standards that this standard supersedes.
+  supersedes Standard[] @relation("StandardSupersession")
+
+  /// Junction rows to HS codes.
+  hsMappings StandardHSMapping[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category, year])
+  @@index([thcId])
+  @@index([supersededById])
+  @@index([verifiedById])
+}
+
+/// Junction table mapping `Standard` <-> `TariffLine` (HS code).
+///
+/// Notes:
+/// - Includes temporal validity and `isPrimary` to support "main HS code" selection.
+/// - Uses a surrogate `id` so multiple mappings can exist over time for the same pair.
+model StandardHSMapping {
+  id String @id @default(cuid())
+
+  /// FK to `Standard`.
+  standardId String
+
+  /// FK to `TariffLine` (HS code).
+  hsCode String
+
+  /// Whether this HS code is the primary mapping for the standard.
+  isPrimary Boolean @default(false)
+
+  /// Start of validity window (inclusive).
+  validFrom DateTime @default(now()) @db.Timestamptz(6)
+
+  /// End of validity window (exclusive). Null means "still valid".
+  validTo DateTime? @db.Timestamptz(6)
+
+  /// Whether this HS mapping is verified for the given standard.
+  isVerified Boolean @default(false)
+
+  /// When the mapping was verified.
+  verifiedAt DateTime?
+
+  /// Verifying admin (set when verified).
+  verifiedById String?
+
+  verificationStatus VerificationStatus @default(IN_REVIEW)
+
+  /// Admin who verified the mapping.
+  verifiedBy AdminUser? @relation(fields: [verifiedById], references: [id])
+
+  /// All verification records associated with this mapping.
+  verifications StandardMappingVerification[]
+
+  /// All admin requests to change this mapping.
+  changeRequests MappingChangeRequest[]
+
+  /// Relation to `Standard`.
+  standard Standard @relation(fields: [standardId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  /// Relation to `TariffLine`.
+  tariffLine TariffLine @relation(fields: [hsCode], references: [hsCode], onDelete: Restrict, onUpdate: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([standardId])
+  @@index([hsCode])
+  @@index([standardId, isPrimary])
+  @@index([validFrom, validTo])
+
+  /// Prevent exact duplicates for the same effective window.
+  @@unique([standardId, hsCode, validFrom])
+}
+
+/// Admin verification records for `StandardHSMapping`.
+model StandardMappingVerification {
+  id String @id @default(cuid())
+
+  mappingId String
+  verifierId String
+  status VerificationStatus @default(IN_REVIEW)
+  comments String?
+  verifiedAt DateTime?
+  verificationNotes Json?
+
+  /// Relations
+  mapping StandardHSMapping @relation(fields: [mappingId], references: [id], onDelete: Cascade)
+  verifier AdminUser @relation(fields: [verifierId], references: [id])
+
+  /// Threaded comments on this verification.
+  verificationComments VerificationComment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([mappingId])
+  @@index([verifierId])
+  @@index([status])
+}
+
+/// Public (end-user) profile.
+///
+/// Privacy:
+/// - PII fields are stored encrypted at the application layer.
+/// - Store ciphertext (e.g., base64) in these fields; do not store plaintext.
+model PublicUser {
+  id String @id @default(cuid())
+
+  /// Deterministic hash of normalized email (used for lookup/deduplication).
+  ///
+  /// Why:
+  /// - AES-GCM encryption uses a random IV, so ciphertext changes every time and cannot be used for lookups.
+  /// - This value should be computed in the application using a keyed hash (e.g., HMAC-SHA256).
+  emailHash String @unique
+
+  /// Encrypted email (ciphertext).
+  emailEncrypted String
+
+  /// Encrypted full name (ciphertext).
+  nameEncrypted String
+
+  /// Optional phone number (store encrypted if you treat it as PII).
+  phone String?
+
+  /// Consent tracking (when user agreed to terms/privacy).
+  consentGivenAt DateTime? @db.Timestamptz(6)
+  consentVersion String?
+
+  /// Consent withdrawal timestamp (if user revokes consent).
+  consentWithdrawnAt DateTime? @db.Timestamptz(6)
+
+  /// Data retention cutoff timestamp for the user (after which data should be deleted/anonymized).
+  dataRetentionUntil DateTime? @db.Timestamptz(6)
+
+  /// Sessions for the user.
+  sessionTokens PublicSessionToken[]
+
+  /// Audit logs associated with the user (optional references from `AuditLog`).
+  auditLogs AuditLog[]
+
+  /// Reports created for/by the user (optional association).
+  reports CustomReport[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([dataRetentionUntil])
+  @@index([emailHash])
+}
+
+/// Public session/token record (e.g., refresh token / long-lived session).
+///
+/// Notes:
+/// - `token` should be a secure random string (or hash of it) generated by the backend.
+/// - `ipAddresses` can be used to store last N IPs; Postgres supports `text[]`.
+model PublicSessionToken {
+  id String @id @default(cuid())
+
+  /// Token (or token hash). Unique.
+  token String @unique
+
+  userId String
+
+  /// When this token becomes invalid.
+  expiresAt DateTime @db.Timestamptz(6)
+
+  /// Last time this token was used to authenticate/refresh.
+  lastUsedAt DateTime? @db.Timestamptz(6)
+
+  /// Total number of uses (helps detect abuse).
+  usedCount Int @default(0)
+
+  /// Known IP addresses seen for this token (append-only or capped in app logic).
+  ipAddresses String[] @default([])
+
+  /// Session revocation timestamp. When set, the session token must be treated as invalid.
+  revokedAt DateTime? @db.Timestamptz(6)
+
+  /// Optional revocation reason code/message (for audit/debug).
+  revokedReason String?
+
+  /// Owning user.
+  user PublicUser @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  /// Audit logs referencing this session (optional).
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+}
+
+/// Administrative user (back-office).
+model AdminUser {
+  id String @id @default(cuid())
+
+  /// Admin email (plaintext, used for login). Unique.
+  email String @unique
+
+  /// Password hash (e.g., Argon2id/bcrypt hash string).
+  passwordHash String
+
+  /// Role-based authorization.
+  role AdminRole @default(TC_MANAGER)
+
+  /// Admin given name.
+  firstName String?
+
+  /// Admin family name.
+  lastName String?
+
+  /// Optional admin phone number.
+  contactPhone String?
+
+  /// Soft delete / disable flag.
+  isActive Boolean @default(true)
+
+  /// 2FA toggle.
+  twoFactorEnabled Boolean @default(false)
+
+  /// Encrypted 2FA secret (ciphertext) if 2FA is enabled.
+  twoFactorSecretEncrypted String?
+
+  /// Recovery codes (store hashed/encrypted in app logic).
+  twoFactorRecoveryCodes String[] @default([])
+
+  /// Last successful login time (helps auditing).
+  lastLoginAt DateTime? @db.Timestamptz(6)
+
+  /// Last successful login IP (optional, helps auditing).
+  lastLoginIP String?
+
+  /// Audit logs referencing this admin.
+  auditLogs AuditLog[]
+
+  /// Standards verified by this admin.
+  verifiedStandards Standard[] @relation("StandardVerifier")
+
+  /// Mappings verified by this admin (on `StandardHSMapping`).
+  verifiedMappings StandardHSMapping[]
+
+  /// Verification records authored by this admin.
+  mappingVerifications StandardMappingVerification[]
+
+  /// THC management assignments for this admin.
+  managedTHCs THCManager[]
+
+  /// TC management assignments for this admin.
+  managedTCs TCManager[]
+
+  /// Verification comments authored by this admin.
+  verificationComments VerificationComment[]
+
+  /// Mapping change requests submitted by this admin.
+  mappingChangeRequests MappingChangeRequest[] @relation("ChangeRequestor")
+
+  /// Mapping change requests reviewed by this admin.
+  reviewedMappingChangeRequests MappingChangeRequest[] @relation("ChangeReviewer")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// THC management assignment (prepared for future admin UI/workflows).
+model THCManager {
+  id String @id @default(cuid())
+
+  adminUserId String
+  thcId String
+  assignedAt DateTime @default(now())
+  assignedBy String?
+  isLead Boolean @default(false)
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  thc THC @relation(fields: [thcId], references: [id], onDelete: Cascade)
+
+  @@unique([adminUserId, thcId])
+  @@index([adminUserId])
+  @@index([thcId])
+}
+
+/// TC management assignment.
+model TCManager {
+  id String @id @default(cuid())
+
+  adminUserId String
+  tcId String
+  assignedAt DateTime @default(now())
+  assignedBy String?
+  isLead Boolean @default(false)
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  tc TechnicalCommittee @relation(fields: [tcId], references: [id], onDelete: Cascade)
+
+  @@unique([adminUserId, tcId])
+  @@index([adminUserId])
+  @@index([tcId])
+}
+
+/// Threaded comments on `StandardMappingVerification`.
+model VerificationComment {
+  id String @id @default(cuid())
+
+  /// Verification this comment belongs to.
+  verificationId String
+
+  /// Admin who commented.
+  commenterId String
+
+  comment String
+  attachments Json?
+  parentId String?
+
+  isResolved Boolean @default(false)
+
+  /// Relations
+  verification StandardMappingVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  commenter AdminUser @relation(fields: [commenterId], references: [id])
+
+  parent VerificationComment? @relation("CommentThread", fields: [parentId], references: [id])
+  replies VerificationComment[] @relation("CommentThread")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([verificationId])
+  @@index([commenterId])
+}
+
+/// Admin requests to change a HS mapping for a standard.
+model MappingChangeRequest {
+  id String @id @default(cuid())
+
+  mappingId String
+  requestedById String
+  currentHsCode String
+  proposedHsCode String
+  /// Reason codes for auditing/workflow.
+  /// TARIFF_UPDATE, INCORRECT_MAPPING, NEW_CLASSIFICATION, OTHER
+  reason String
+  justification String
+  /// Array of file URLs.
+  supportingDocs Json?
+  /// PENDING, APPROVED, REJECTED, IMPLEMENTED
+  status String @default("PENDING")
+
+  reviewedById String?
+  reviewComments String?
+  implementedAt DateTime?
+
+  /// Relations
+  mapping StandardHSMapping @relation(fields: [mappingId], references: [id], onDelete: Cascade)
+  requestedBy AdminUser @relation("ChangeRequestor", fields: [requestedById], references: [id])
+  reviewedBy AdminUser? @relation("ChangeReviewer", fields: [reviewedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([mappingId])
+  @@index([requestedById])
+  @@index([status])
+}
+
+/// Security and product audit log.
+///
+/// Notes:
+/// - Supports events initiated by a public user, an admin, or an anonymous session.
+/// - Use `details` for structured payloads (query terms, report params, error codes, etc.).
+model AuditLog {
+  id String @id @default(cuid())
+
+  /// Event/action type.
+  action AuditAction
+
+  /// Optional public user reference.
+  userId String?
+
+  /// Optional admin reference.
+  adminId String?
+
+  /// Optional session token reference (public session).
+  sessionTokenId String?
+
+  /// Arbitrary structured details (JSON).
+  details Json?
+
+  /// Client IP address (if captured).
+  ipAddress String?
+
+  /// Optional user agent string.
+  userAgent String?
+
+  /// Event timestamp.
+  timestamp DateTime @default(now()) @db.Timestamptz(6)
+
+  /// Optional relations (set null to keep audit history).
+  user PublicUser? @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  admin AdminUser? @relation(fields: [adminId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  sessionToken PublicSessionToken? @relation(fields: [sessionTokenId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([action, timestamp])
+  @@index([userId, timestamp])
+  @@index([adminId, timestamp])
+  @@index([sessionTokenId, timestamp])
+  @@index([timestamp])
+}
+
+/// Generated/custom report metadata.
+///
+/// Notes:
+/// - `filePath` can be an S3 key, URL, or local path depending on your storage strategy.
+/// - `expiresAt` enables automatic cleanup policies.
+model CustomReport {
+  id String @id @default(cuid())
+
+  /// Human-friendly report name.
+  name String
+
+  /// Optional owner (public user).
+  userId String?
+
+  /// Structured report parameters (filters, locale, format, etc.).
+  parameters Json
+
+  /// Storage location for the report output (S3 key/path/URL).
+  filePath String
+
+  /// Number of times this report has been downloaded (best-effort counter).
+  downloadCount Int @default(0)
+
+  /// Optional expiry timestamp for auto-delete.
+  expiresAt DateTime? @db.Timestamptz(6)
+
+  /// Owner relation (keep reports even if user is deleted, if desired).
+  user PublicUser? @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([createdAt])
+}
+
+/// Rate limiting bucket (supports fixed-window counters).
+///
+/// Notes:
+/// - `key` is application-defined (e.g., "ip:1.2.3.4", "user:<id>", "route:/api/search").
+/// - `windowStart` anchors the counting window.
+model RateLimit {
+  id String @id @default(cuid())
+
+  /// Bucket key (unique).
+  key String @unique
+
+  /// Request count within the active window.
+  count Int @default(0)
+
+  /// Window start timestamp.
+  windowStart DateTime @db.Timestamptz(6)
+
+  /// Hard expiry for cleanup (typically windowStart + windowSeconds).
+  expiresAt DateTime @db.Timestamptz(6)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+  @@index([windowStart])
+}
+

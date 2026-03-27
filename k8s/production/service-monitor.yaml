@@ -1,0 +1,22 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: arso-backend
+  namespace: arso-prod
+  labels:
+    app.kubernetes.io/name: arso-backend
+    app.kubernetes.io/part-of: arso
+    # Match your Prometheus Operator selector label
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: arso-backend
+  namespaceSelector:
+    matchNames: ["arso-prod"]
+  endpoints:
+    - port: http
+      path: /api/health/metrics
+      interval: 30s
+      scrapeTimeout: 10s
+

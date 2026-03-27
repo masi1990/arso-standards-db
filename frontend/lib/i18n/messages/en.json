@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "ARSO Standards"
+  },
+  "common": {
+    "skipToContent": "Skip to content",
+    "loading": "Loading…",
+    "error": "Error",
+    "success": "Success",
+    "continue": "Continue",
+    "close": "Close",
+    "back": "Back",
+    "done": "Done"
+  },
+  "admin": {
+    "label": "Admin",
+    "signIn": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "rememberMe": "Remember me",
+    "forgotPassword": "Forgot password?",
+    "twoFactorCode": "2FA code",
+    "addTwoFactor": "Have a 2FA code? Add it",
+    "passwordHelp": "Minimum 12 characters, with upper/lowercase, a number, and a symbol.",
+    "twoFactorHelp": "Enter the 6-digit code from your authenticator.",
+    "signingIn": "Signing in…",
+    "attemptsLogged": "Attempts are logged. Excessive failures may lock you out.",
+    "needAccess": "Need access? Contact an administrator.",
+    "resetPasswordTitle": "Reset password",
+    "resetPasswordDesc": "This is a placeholder page. Implement a secure reset flow on the backend (rate-limited, expiring tokens).",
+    "resetSecurityReqTitle": "Security requirements",
+    "resetSecurityReq1": "Don’t reveal whether an email exists (avoid account enumeration).",
+    "resetSecurityReq2": "Use one-time tokens, short expiry, and replay protection.",
+    "resetSecurityReq3": "Apply strict rate limits per IP and per account.",
+    "backToSignIn": "Back to sign in",
+    "dashboardTitle": "Dashboard",
+    "dashboardPlaceholder": "Placeholder admin dashboard. Your backend should validate the admin session (HTTP-only cookie) and gate this route accordingly."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "logout": "Logout",
+    "buildReport": "Build report",
+    "openReportBuilder": "Open report builder",
+    "loadingSession": "Loading session…",
+    "sessionError": "Session error:",
+    "notAuthenticated": "Not authenticated (token missing).",
+    "authenticated": "Authenticated",
+    "session": "Session",
+    "searchPlaceholder": "Search standards, ARS numbers, HS codes…",
+    "authErrorTitle": "Authentication error",
+    "loadErrorTitle": "Failed to load dashboard",
+    "unknownError": "Unknown error",
+    "retry": "Retry",
+    "categories": "Categories",
+    "all": "All",
+    "thcCommittees": "THC committees",
+    "popularSearches": "Popular searches",
+    "noPopularSearches": "No popular searches yet."
+  },
+  "search": {
+    "search": "Search",
+    "clear": "Clear search",
+    "loading": "Loading",
+    "suggestions": "Suggestions",
+    "enterToSearch": "(Enter to search)",
+    "noSuggestions": "No suggestions.",
+    "recent": "Recent",
+    "popular": "Popular",
+    "clearRecent": "Clear recent searches"
+  }
+}
+

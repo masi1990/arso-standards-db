@@ -1,0 +1,28 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: arso-backend-pdb
+  namespace: arso-prod
+  labels:
+    app.kubernetes.io/name: arso-backend
+    app.kubernetes.io/part-of: arso
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: arso-backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: arso-frontend-pdb
+  namespace: arso-prod
+  labels:
+    app.kubernetes.io/name: arso-frontend
+    app.kubernetes.io/part-of: arso
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: arso-frontend
+

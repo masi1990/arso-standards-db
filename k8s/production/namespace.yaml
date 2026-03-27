@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arso-prod
+  labels:
+    name: arso-prod
+

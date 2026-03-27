@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "Normes ARSO"
+  },
+  "common": {
+    "skipToContent": "Aller au contenu",
+    "loading": "Chargement…",
+    "error": "Erreur",
+    "success": "Succès",
+    "continue": "Continuer",
+    "close": "Fermer",
+    "back": "Retour",
+    "done": "Terminé"
+  },
+  "admin": {
+    "label": "Admin",
+    "signIn": "Se connecter",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "rememberMe": "Se souvenir de moi",
+    "forgotPassword": "Mot de passe oublié ?",
+    "twoFactorCode": "Code 2FA",
+    "addTwoFactor": "Vous avez un code 2FA ? Ajoutez-le",
+    "passwordHelp": "Minimum 12 caractères, avec majuscules/minuscules, un chiffre et un symbole.",
+    "twoFactorHelp": "Saisissez le code à 6 chiffres de votre application d’authentification.",
+    "signingIn": "Connexion…",
+    "attemptsLogged": "Les tentatives sont journalisées. Trop d’échecs peuvent verrouiller votre accès.",
+    "needAccess": "Besoin d’accès ? Contactez un administrateur.",
+    "resetPasswordTitle": "Réinitialiser le mot de passe",
+    "resetPasswordDesc": "Page placeholder. Implémentez un flux de réinitialisation sécurisé côté backend (limité, jetons expirants).",
+    "resetSecurityReqTitle": "Exigences de sécurité",
+    "resetSecurityReq1": "Ne révélez pas si un e-mail existe (éviter l’énumération de comptes).",
+    "resetSecurityReq2": "Utilisez des jetons à usage unique, courte expiration, et protection anti-rejeu.",
+    "resetSecurityReq3": "Appliquez des limites strictes par IP et par compte.",
+    "backToSignIn": "Retour à la connexion",
+    "dashboardTitle": "Tableau de bord",
+    "dashboardPlaceholder": "Tableau de bord admin (placeholder). Le backend doit valider la session admin (cookie HTTP-only) et protéger cette route."
+  },
+  "dashboard": {
+    "title": "Tableau de bord",
+    "logout": "Déconnexion",
+    "buildReport": "Créer un rapport",
+    "openReportBuilder": "Ouvrir le générateur de rapports",
+    "loadingSession": "Chargement de la session…",
+    "sessionError": "Erreur de session :",
+    "notAuthenticated": "Non authentifié (jeton manquant).",
+    "authenticated": "Authentifié",
+    "session": "Session",
+    "searchPlaceholder": "Rechercher des normes, numéros ARS, codes SH…",
+    "authErrorTitle": "Erreur d’authentification",
+    "loadErrorTitle": "Échec du chargement du tableau de bord",
+    "unknownError": "Erreur inconnue",
+    "retry": "Réessayer",
+    "categories": "Catégories",
+    "all": "Toutes",
+    "thcCommittees": "Comités THC",
+    "popularSearches": "Recherches populaires",
+    "noPopularSearches": "Pas encore de recherches populaires."
+  },
+  "search": {
+    "search": "Rechercher",
+    "clear": "Effacer la recherche",
+    "loading": "Chargement",
+    "suggestions": "Suggestions",
+    "enterToSearch": "(Entrée pour rechercher)",
+    "noSuggestions": "Aucune suggestion.",
+    "recent": "Récent",
+    "popular": "Populaire",
+    "clearRecent": "Effacer les recherches récentes"
+  }
+}
+

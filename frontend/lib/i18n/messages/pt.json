@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "Normas ARSO"
+  },
+  "common": {
+    "skipToContent": "Ir para o conteúdo",
+    "loading": "A carregar…",
+    "error": "Erro",
+    "success": "Sucesso",
+    "continue": "Continuar",
+    "close": "Fechar",
+    "back": "Voltar",
+    "done": "Concluído"
+  },
+  "admin": {
+    "label": "Admin",
+    "signIn": "Iniciar sessão",
+    "email": "Email",
+    "password": "Palavra-passe",
+    "rememberMe": "Lembrar-me",
+    "forgotPassword": "Esqueceu a palavra-passe?",
+    "twoFactorCode": "Código 2FA",
+    "addTwoFactor": "Tem um código 2FA? Adicione-o",
+    "passwordHelp": "Mínimo 12 caracteres, com maiúsculas/minúsculas, um número e um símbolo.",
+    "twoFactorHelp": "Introduza o código de 6 dígitos do seu autenticador.",
+    "signingIn": "A iniciar sessão…",
+    "attemptsLogged": "As tentativas são registadas. Muitas falhas podem bloquear o acesso.",
+    "needAccess": "Precisa de acesso? Contacte um administrador.",
+    "resetPasswordTitle": "Repor palavra-passe",
+    "resetPasswordDesc": "Página placeholder. Implemente um fluxo seguro no backend (limitado e com tokens expirados).",
+    "resetSecurityReqTitle": "Requisitos de segurança",
+    "resetSecurityReq1": "Não revele se um email existe (evitar enumeração de contas).",
+    "resetSecurityReq2": "Use tokens de uso único, expiração curta e proteção contra replay.",
+    "resetSecurityReq3": "Aplique limites rigorosos por IP e por conta.",
+    "backToSignIn": "Voltar ao login",
+    "dashboardTitle": "Painel",
+    "dashboardPlaceholder": "Painel admin (placeholder). O backend deve validar a sessão admin (cookie HTTP-only) e proteger esta rota."
+  },
+  "dashboard": {
+    "title": "Painel",
+    "logout": "Terminar sessão",
+    "buildReport": "Criar relatório",
+    "openReportBuilder": "Abrir criador de relatórios",
+    "loadingSession": "A carregar sessão…",
+    "sessionError": "Erro de sessão:",
+    "notAuthenticated": "Não autenticado (token em falta).",
+    "authenticated": "Autenticado",
+    "session": "Sessão",
+    "searchPlaceholder": "Pesquisar normas, números ARS, códigos HS…",
+    "authErrorTitle": "Erro de autenticação",
+    "loadErrorTitle": "Falha ao carregar o painel",
+    "unknownError": "Erro desconhecido",
+    "retry": "Tentar novamente",
+    "categories": "Categorias",
+    "all": "Todas",
+    "thcCommittees": "Comissões THC",
+    "popularSearches": "Pesquisas populares",
+    "noPopularSearches": "Ainda não há pesquisas populares."
+  },
+  "search": {
+    "search": "Pesquisar",
+    "clear": "Limpar pesquisa",
+    "loading": "A carregar",
+    "suggestions": "Sugestões",
+    "enterToSearch": "(Enter para pesquisar)",
+    "noSuggestions": "Sem sugestões.",
+    "recent": "Recente",
+    "popular": "Popular",
+    "clearRecent": "Limpar pesquisas recentes"
+  }
+}
+

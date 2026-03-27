@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+
+FROM node:20-alpine AS base
+WORKDIR /app
+ENV NODE_ENV=production
+
+# ----------------------------
+# Dev stage (for docker-compose profile: dev)
+# ----------------------------
+FROM node:20-alpine AS dev
+WORKDIR /app
+ENV NODE_ENV=development
+
+COPY package.json /app/package.json
+COPY backend/package.json /app/backend/package.json
+COPY prisma /app/prisma
+
+RUN npm install -w backend
+
+WORKDIR /app/backend
+EXPOSE 8000
+CMD ["npm", "run", "dev"]
+
+# ----------------------------
+# Build stage (compile TS + generate Prisma client)
+# ----------------------------
+FROM node:20-alpine AS build
+WORKDIR /app
+
+COPY package.json /app/package.json
+COPY backend/package.json /app/backend/package.json
+COPY prisma /app/prisma
+
+RUN npm install -w backend
+
+COPY backend/tsconfig.json /app/backend/tsconfig.json
+COPY backend/src /app/backend/src
+
+RUN npx prisma generate --schema /app/prisma/schema.prisma
+RUN npm run build -w backend
+
+# ----------------------------
+# Runner stage (small prod image)
+# ----------------------------
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package.json /app/package.json
+COPY backend/package.json /app/backend/package.json
+
+# install prod deps for backend workspace
+RUN npm install -w backend --omit=dev
+
+COPY --from=build /app/backend/dist /app/backend/dist
+COPY --from=build /app/prisma /app/prisma
+COPY --from=build /app/node_modules/.prisma /app/node_modules/.prisma
+
+WORKDIR /app/backend
+EXPOSE 8000
+CMD ["node", "dist/index.js"]
+

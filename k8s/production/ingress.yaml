@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: arso-ingress
+  namespace: arso-prod
+  labels:
+    app.kubernetes.io/part-of: arso
+  annotations:
+    # Ingress controller specific (example: nginx)
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+    # TLS automation (example: cert-manager). Adjust/remove if not used.
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - arso.example.com
+      secretName: arso-tls
+  rules:
+    - host: arso.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: arso-backend
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: arso-frontend
+                port:
+                  number: 8300
+

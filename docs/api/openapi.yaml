@@ -1,0 +1,1339 @@
+openapi: 3.0.3
+info:
+  title: ARSO Standards API
+  version: 0.1.0
+  description: >
+    API for token-based access to ARSO standards, tariff mappings, reports, and admin operations.
+
+    **Base path**: all endpoints are mounted under `/api`.
+
+    **Authentication**:
+    - Public flows use bearer tokens and a session id header (`X-Session-ID`) as implemented by the current frontend client.
+    - Admin endpoints may be protected by bearer auth (current backend placeholder) and/or HTTP-only cookies (recommended).
+
+    **Rate limiting**:
+    - Many endpoints may return `429 Too Many Requests` and include standard rate-limit headers.
+servers:
+  - url: https://arso.example.com/api
+    description: Production (example)
+  - url: http://localhost:8000/api
+    description: Local dev backend
+
+tags:
+  - name: Auth
+    description: Public authentication and session refresh.
+  - name: Dashboard
+    description: Standards discovery and tariff details.
+  - name: Reports
+    description: Report generation and retrieval.
+  - name: Admin
+    description: Administrative endpoints (protected).
+  - name: RateLimits
+    description: Rate limiting behavior and headers.
+
+paths:
+  /token:
+    post:
+      tags: [Auth]
+      summary: Request an access token (magic-link style)
+      description: >
+        Issues an access token + refresh token (and optionally a magic link) for a public user session.
+
+        This endpoint is typically **rate-limited** (e.g. 5/day per IP).
+      operationId: requestToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+            examples:
+              example:
+                value:
+                  name: "Jane Doe"
+                  email: "jane@example.com"
+      responses:
+        "200":
+          description: Token issued
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              examples:
+                example:
+                  value:
+                    user:
+                      id: "usr_01"
+                      emailHash: "hmac_sha256_hash"
+                      createdAt: "2026-03-18T10:00:00.000Z"
+                    session:
+                      id: "sess_01"
+                      userId: "usr_01"
+                      expiresAt: "2026-03-25T10:00:00.000Z"
+                      lastUsedAt: null
+                      usedCount: 0
+                      ipAddresses: ["203.0.113.10"]
+                      revokedAt: null
+                      createdAt: "2026-03-18T10:00:00.000Z"
+                    accessToken: "eyJhbGciOi..."
+                    refreshToken: "rt_..."
+                    magicLinkUrl: "https://arso.example.com/verify?token=..."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      description: >
+        Exchanges a refresh token for a new access token.
+        Clients should also pass the session id header (`X-Session-ID`) when available.
+      operationId: refreshToken
+      security:
+        - sessionId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+            examples:
+              example:
+                value:
+                  refreshToken: "rt_..."
+      responses:
+        "200":
+          description: Access token refreshed
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshResponse"
+              examples:
+                example:
+                  value:
+                    accessToken: "eyJhbGciOi..."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Query dashboard standards and filters
+      description: >
+        Returns filter metadata, THC list, standards list (with current HS mappings),
+        and popular searches.
+      operationId: getDashboard
+      security:
+        - bearerAuth: []
+          sessionId: []
+      parameters:
+        - in: query
+          name: thc
+          required: false
+          schema:
+            type: array
+            items: { type: string }
+          style: form
+          explode: true
+          description: "THC ids or codes (repeatable: `?thc=a&thc=b`)."
+          example: ["thc_01", "THC-02"]
+        - in: query
+          name: category
+          required: false
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/StandardCategory" }
+          style: form
+          explode: true
+          description: Standard categories to include.
+          example: ["Products_Goods"]
+        - in: query
+          name: search
+          required: false
+          schema:
+            type: string
+          description: Search term (min 2 characters).
+          example: "cement"
+        - in: query
+          name: hsHeading
+          required: false
+          schema:
+            type: array
+            items: { type: string }
+          style: form
+          explode: true
+          description: HS headings (first 4 digits) to filter by.
+          example: ["2523"]
+      responses:
+        "200":
+          description: Dashboard payload
+          headers:
+            X-Cache:
+              description: Cache status for this response.
+              schema: { type: string, example: "HIT" }
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+              examples:
+                example:
+                  value:
+                    filters:
+                      thc: ["THC-01"]
+                      categories: ["Products_Goods"]
+                      search: "cement"
+                      hsHeading: []
+                    thcs:
+                      - id: "thc_01"
+                        code: "THC-01"
+                        name: "Construction materials"
+                        color: "#0EA5E9"
+                        tcCode: "TC-1"
+                        tcName: "Civil"
+                        standardCount: 120
+                    standards:
+                      - id: "std_01"
+                        arsNumber: "ARS-123"
+                        titleEn: "Cement — performance requirements"
+                        titleFr: null
+                        titleAr: null
+                        titlePt: null
+                        category: "Products_Goods"
+                        year: 2024
+                        version: "1"
+                        supersededById: null
+                        thc:
+                          id: "thc_01"
+                          code: "THC-01"
+                          name: "Construction materials"
+                          color: "#0EA5E9"
+                        hsMappings:
+                          - id: "map_01"
+                            hsCode: "2523"
+                            isPrimary: true
+                            validFrom: "2026-01-01T00:00:00.000Z"
+                            validTo: null
+                            tariffLine:
+                              hsCode: "2523"
+                              heading: "2523"
+                              description: "Portland cement"
+                              baseRate: "5.0000"
+                              yearlyRates: null
+                              unit: "kg"
+                              effectiveFrom: "2026-01-01T00:00:00.000Z"
+                              isActive: true
+                    popularSearches:
+                      - term: "cement"
+                        count: 71
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /dashboard/standard/{id}:
+    get:
+      tags: [Dashboard]
+      summary: Get details for a specific standard
+      operationId: getStandardDetails
+      security:
+        - bearerAuth: []
+          sessionId: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          example: "std_01"
+      responses:
+        "200":
+          description: Standard details payload
+          headers:
+            X-Cache:
+              schema: { type: string }
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandardDetails"
+              examples:
+                example:
+                  value:
+                    id: "std_01"
+                    arsNumber: "ARS-123"
+                    titleEn: "Cement — performance requirements"
+                    titleFr: null
+                    titleAr: null
+                    titlePt: null
+                    category: "Products_Goods"
+                    year: 2024
+                    version: "1"
+                    thc:
+                      id: "thc_01"
+                      code: "THC-01"
+                      name: "Construction materials"
+                      color: "#0EA5E9"
+                      tcCode: "TC-1"
+                      tcName: "Civil"
+                    mappings:
+                      - id: "map_01"
+                        hsCode: "2523"
+                        isPrimary: true
+                        validFrom: "2026-01-01T00:00:00.000Z"
+                        validTo: null
+                        tariffLine:
+                          hsCode: "2523"
+                          heading: "2523"
+                          description: "Portland cement"
+                          baseRate: "5.0000"
+                          yearlyRates:
+                            "2026": "5.0000"
+                          unit: "kg"
+                          effectiveFrom: "2026-01-01T00:00:00.000Z"
+                          isActive: true
+                    versionHistory:
+                      supersededBy: null
+                      supersedes: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /dashboard/tariff/{hsCode}:
+    get:
+      tags: [Dashboard]
+      summary: Get tariff details (and mapped standards) for an HS code
+      operationId: getTariffDetails
+      security:
+        - bearerAuth: []
+          sessionId: []
+      parameters:
+        - in: path
+          name: hsCode
+          required: true
+          schema: { type: string }
+          example: "2523"
+      responses:
+        "200":
+          description: Tariff details payload
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TariffDetails"
+              examples:
+                example:
+                  value:
+                    hsCode: "2523"
+                    heading: "2523"
+                    description: "Portland cement"
+                    baseRate: "5.0000"
+                    unit: "kg"
+                    effectiveFrom: "2026-01-01T00:00:00.000Z"
+                    isActive: true
+                    yearlyRates:
+                      - year: 2026
+                        rate: "5.0000"
+                    mappedStandards:
+                      - mappingId: "map_01"
+                        isPrimary: true
+                        validFrom: "2026-01-01T00:00:00.000Z"
+                        validTo: null
+                        standard:
+                          id: "std_01"
+                          arsNumber: "ARS-123"
+                          titleEn: "Cement — performance requirements"
+                          category: "Products_Goods"
+                          year: 2024
+                          thc:
+                            id: "thc_01"
+                            code: "THC-01"
+                            name: "Construction materials"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /report/generate:
+    post:
+      tags: [Reports]
+      summary: Generate a report
+      description: >
+        Generates a PDF (or other format) report for selected standards/filters.
+        This endpoint is typically **user-rate-limited** (e.g. 10/day per user).
+      operationId: generateReport
+      security:
+        - bearerAuth: []
+          sessionId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportGenerateRequest"
+            examples:
+              example:
+                value:
+                  name: "Cement mappings"
+                  standardIds: ["std_01", "std_02"]
+                  includeGraphs: true
+      responses:
+        "200":
+          description: Report generated
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportGenerateResponse"
+              examples:
+                example:
+                  value:
+                    ok: true
+                    report:
+                      id: "rep_01"
+                      name: "Cement mappings"
+                      filePath: "s3://bucket/reports/rep_01.pdf"
+                      createdAt: "2026-03-18T10:10:00.000Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /report/{id}:
+    get:
+      tags: [Reports]
+      summary: Download or fetch report metadata
+      description: >
+        Retrieves a generated report. Implementations may:
+        - return metadata + a signed URL, or
+        - stream the file directly.
+      operationId: getReport
+      security:
+        - bearerAuth: []
+          sessionId: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          example: "rep_01"
+      responses:
+        "200":
+          description: Report metadata (example)
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomReport"
+              examples:
+                example:
+                  value:
+                    id: "rep_01"
+                    name: "Cement mappings"
+                    userId: "usr_01"
+                    parameters:
+                      standardIds: ["std_01"]
+                      includeGraphs: true
+                    filePath: "s3://bucket/reports/rep_01.pdf"
+                    downloadCount: 3
+                    expiresAt: "2026-03-25T10:10:00.000Z"
+                    createdAt: "2026-03-18T10:10:00.000Z"
+                    updatedAt: "2026-03-18T10:10:00.000Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /admin/login:
+    post:
+      tags: [Admin]
+      summary: Admin login
+      description: >
+        Authenticates an admin user. Recommended: server sets an HTTP-only session cookie.
+        May require 2FA based on admin policy.
+      operationId: adminLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginRequest"
+            examples:
+              passwordOnly:
+                value:
+                  email: "admin@example.com"
+                  password: "Str0ng!Passw0rd..."
+                  rememberMe: true
+              with2fa:
+                value:
+                  email: "admin@example.com"
+                  password: "Str0ng!Passw0rd..."
+                  twoFactorCode: "123456"
+                  rememberMe: false
+      responses:
+        "200":
+          description: Admin logged in
+          headers:
+            Set-Cookie:
+              description: HTTP-only session cookie (implementation-specific).
+              schema: { type: string }
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoginOk"
+              examples:
+                ok:
+                  value:
+                    ok: true
+                    redirectTo: "/admin/dashboard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: List admin users
+      operationId: listAdminUsers
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of admin users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: "adm_01"
+                        email: "admin@example.com"
+                        role: "ADMIN"
+                        twoFactorEnabled: true
+                        lastLoginAt: "2026-03-18T09:55:00.000Z"
+                        createdAt: "2026-01-01T00:00:00.000Z"
+                        updatedAt: "2026-03-18T09:55:00.000Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /admin/audit:
+    get:
+      tags: [Admin]
+      summary: Query audit logs
+      operationId: getAuditTrail
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: userId
+          schema: { type: string }
+          required: false
+          example: "usr_01"
+        - in: query
+          name: action
+          schema:
+            $ref: "#/components/schemas/AuditAction"
+          required: false
+          example: "REPORT_GENERATE"
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date-time
+          required: false
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date-time
+          required: false
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+          required: false
+          example: 200
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditLog"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: "aud_01"
+                        action: "REPORT_GENERATE"
+                        userId: "usr_01"
+                        adminId: null
+                        sessionTokenId: "sess_01"
+                        details:
+                          route: "report.generate"
+                          parameters:
+                            standardIds: ["std_01"]
+                        ipAddress: "203.0.113.10"
+                        userAgent: "Mozilla/5.0 ..."
+                        timestamp: "2026-03-18T10:10:00.000Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/audit/export:
+    post:
+      tags: [Admin]
+      summary: Export audit logs
+      description: Exports audit logs as CSV or JSON for a date range.
+      operationId: exportAuditLogs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuditExportRequest"
+            examples:
+              csv:
+                value:
+                  format: "csv"
+                  start: "2026-03-17T00:00:00.000Z"
+                  end: "2026-03-18T00:00:00.000Z"
+      responses:
+        "200":
+          description: Exported payload (inline)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditExportResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/tariff/import:
+    post:
+      tags: [Admin]
+      summary: Import new tariff data
+      operationId: importTariff
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Import queued/started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+              examples:
+                example:
+                  value: { ok: true, message: "Import queued" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/retention/run:
+    post:
+      tags: [Admin]
+      summary: Trigger data retention cleanup
+      operationId: runRetention
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                retentionDays:
+                  type: integer
+                  example: 365
+      responses:
+        "200":
+          description: Retention run completed/queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports/run:
+    post:
+      tags: [Admin]
+      summary: Trigger background report runs
+      operationId: runReports
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Report job queued/started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Bearer access token. The current frontend sends `Authorization: Bearer <token>`.
+    sessionId:
+      type: apiKey
+      in: header
+      name: X-Session-ID
+      description: >
+        Session identifier header used by the current client (`X-Session-ID`).
+
+  headers:
+    X-RateLimit-Limit:
+      description: The maximum number of requests allowed in the current window.
+      schema: { type: integer, example: 100 }
+    X-RateLimit-Remaining:
+      description: The number of requests remaining in the current window.
+      schema: { type: integer, example: 42 }
+    X-RateLimit-Reset:
+      description: Unix epoch seconds when the current window resets.
+      schema: { type: integer, example: 1773829200 }
+    Retry-After:
+      description: Seconds to wait before retrying the request.
+      schema: { type: integer, example: 60 }
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Invalid input", code: "BAD_REQUEST" }
+    Unauthorized:
+      description: Authentication required or failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Missing bearer token", code: "AUTH_REQUIRED" }
+    Forbidden:
+      description: Insufficient privileges
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Forbidden", code: "FORBIDDEN" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Not found", code: "NOT_FOUND" }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/X-RateLimit-Remaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/X-RateLimit-Reset"
+        Retry-After:
+          $ref: "#/components/headers/Retry-After"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Too many requests", code: "RATE_LIMITED" }
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            example:
+              value: { error: "Internal server error", code: "INTERNAL_ERROR" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human-readable error message.
+          example: "Too many requests"
+        code:
+          type: string
+          description: Stable error code (when available).
+          example: "RATE_LIMITED"
+        details:
+          description: Optional structured error details (development environments only).
+          nullable: true
+      additionalProperties: false
+
+    StandardCategory:
+      type: string
+      enum: [Products_Goods, Services, Tests_Analysis_Sampling, Codes_Glossaries_Units]
+
+    AuditAction:
+      type: string
+      description: Audit log action types.
+      enum:
+        - TOKEN_REQUEST
+        - TOKEN_VALIDATE
+        - TOKEN_REFRESH
+        - TOKEN_REVOKE
+        - SESSION_CREATE
+        - SESSION_REVOKE
+        - SEARCH
+        - FILTER
+        - STANDARD_VIEW
+        - THC_VIEW
+        - TARIFFLINE_VIEW
+        - REPORT_GENERATE
+        - REPORT_DOWNLOAD
+        - REPORT_DELETE
+        - ADMIN_LOGIN
+        - ADMIN_LOGOUT
+        - ADMIN_USER_CREATE
+        - ADMIN_USER_UPDATE
+        - ADMIN_USER_DISABLE
+        - STANDARD_CREATE
+        - STANDARD_UPDATE
+        - STANDARD_DELETE
+        - MAPPING_CREATE
+        - MAPPING_UPDATE
+        - MAPPING_DELETE
+
+    THC:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, example: "thc_01" }
+        code: { type: string, example: "THC-01" }
+        name: { type: string, example: "Construction materials" }
+        color: { type: string, nullable: true, example: "#0EA5E9" }
+        tcCode: { type: string, nullable: true, example: "TC-1" }
+        tcName: { type: string, nullable: true, example: "Civil" }
+        standardCount: { type: integer, nullable: true, example: 120 }
+
+    TariffLine:
+      type: object
+      required: [hsCode]
+      properties:
+        hsCode:
+          type: string
+          example: "2523"
+        heading:
+          type: string
+          nullable: true
+          example: "2523"
+        description:
+          type: string
+          nullable: true
+          example: "Portland cement"
+        baseRate:
+          description: Base/default rate (decimal-as-string recommended).
+          oneOf:
+            - type: string
+              example: "5.0000"
+            - type: number
+              example: 5
+          nullable: true
+        yearlyRates:
+          description: Optional per-year overrides (implementation-defined).
+          nullable: true
+        unit:
+          type: string
+          nullable: true
+          example: "kg"
+        effectiveFrom:
+          type: string
+          format: date-time
+          nullable: true
+        isActive:
+          type: boolean
+          nullable: true
+          example: true
+
+    StandardHSMapping:
+      type: object
+      required: [id, hsCode, isPrimary, validFrom]
+      properties:
+        id: { type: string, example: "map_01" }
+        hsCode: { type: string, example: "2523" }
+        isPrimary: { type: boolean, example: true }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: string, format: date-time, nullable: true }
+        tariffLine:
+          $ref: "#/components/schemas/TariffLine"
+
+    Standard:
+      type: object
+      required: [id, arsNumber, titleEn, category, year, thc]
+      properties:
+        id: { type: string, example: "std_01" }
+        arsNumber: { type: string, example: "ARS-123" }
+        titleEn: { type: string, example: "Cement — performance requirements" }
+        titleFr: { type: string, nullable: true }
+        titleAr: { type: string, nullable: true }
+        titlePt: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/StandardCategory" }
+        year: { type: integer, example: 2024 }
+        version: { type: string, nullable: true, example: "1" }
+        supersededById: { type: string, nullable: true }
+        thc: { $ref: "#/components/schemas/THC" }
+        hsMappings:
+          type: array
+          items: { $ref: "#/components/schemas/StandardHSMapping" }
+          nullable: true
+
+    DashboardResponse:
+      type: object
+      required: [filters, thcs, standards, popularSearches]
+      properties:
+        filters:
+          type: object
+          required: [thc, categories, search, hsHeading]
+          properties:
+            thc:
+              type: array
+              items: { type: string }
+            categories:
+              type: array
+              items: { type: string }
+            search:
+              type: string
+              nullable: true
+            hsHeading:
+              type: array
+              items: { type: string }
+        thcs:
+          type: array
+          items: { $ref: "#/components/schemas/THC" }
+        standards:
+          type: array
+          items: { $ref: "#/components/schemas/Standard" }
+        popularSearches:
+          type: array
+          items:
+            type: object
+            required: [term, count]
+            properties:
+              term: { type: string }
+              count: { type: integer }
+
+    StandardDetails:
+      type: object
+      required: [id, arsNumber, titleEn, category, year, thc, mappings, versionHistory]
+      properties:
+        id: { type: string }
+        arsNumber: { type: string }
+        titleEn: { type: string }
+        titleFr: { type: string, nullable: true }
+        titleAr: { type: string, nullable: true }
+        titlePt: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/StandardCategory" }
+        year: { type: integer }
+        version: { type: string, nullable: true }
+        thc:
+          type: object
+          required: [id, code, name]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            name: { type: string }
+            color: { type: string, nullable: true }
+            tcCode: { type: string, nullable: true }
+            tcName: { type: string, nullable: true }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, hsCode, isPrimary, validFrom, validTo, tariffLine]
+            properties:
+              id: { type: string }
+              hsCode: { type: string }
+              isPrimary: { type: boolean }
+              validFrom: { type: string, format: date-time }
+              validTo: { type: string, format: date-time, nullable: true }
+              tariffLine:
+                $ref: "#/components/schemas/TariffLine"
+        versionHistory:
+          type: object
+          required: [supersededBy, supersedes]
+          properties:
+            supersededBy:
+              nullable: true
+              oneOf:
+                - type: object
+                  required: [id, arsNumber, year]
+                  properties:
+                    id: { type: string }
+                    arsNumber: { type: string }
+                    year: { type: integer }
+                - type: "null"
+            supersedes:
+              type: array
+              items:
+                type: object
+                required: [id, arsNumber, year]
+                properties:
+                  id: { type: string }
+                  arsNumber: { type: string }
+                  year: { type: integer }
+
+    TariffDetails:
+      allOf:
+        - $ref: "#/components/schemas/TariffLine"
+        - type: object
+          properties:
+            yearlyRates:
+              type: array
+              items:
+                type: object
+                required: [year, rate]
+                properties:
+                  year: { type: integer }
+                  rate: {}
+            mappedStandards:
+              type: array
+              items:
+                type: object
+                required: [mappingId, isPrimary, validFrom, validTo, standard]
+                properties:
+                  mappingId: { type: string }
+                  isPrimary: { type: boolean }
+                  validFrom: { type: string, format: date-time }
+                  validTo: { type: string, format: date-time, nullable: true }
+                  standard:
+                    type: object
+                    required: [id, arsNumber, titleEn, category, year, thc]
+                    properties:
+                      id: { type: string }
+                      arsNumber: { type: string }
+                      titleEn: { type: string }
+                      category: { $ref: "#/components/schemas/StandardCategory" }
+                      year: { type: integer }
+                      thc:
+                        type: object
+                        required: [id, code, name]
+                        properties:
+                          id: { type: string }
+                          code: { type: string }
+                          name: { type: string }
+
+    TokenRequest:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          example: "Jane Doe"
+        email:
+          type: string
+          format: email
+          example: "jane@example.com"
+      additionalProperties: false
+
+    TokenResponse:
+      type: object
+      required: [user, session, accessToken, refreshToken]
+      properties:
+        user:
+          type: object
+          required: [id, emailHash, createdAt]
+          properties:
+            id: { type: string, example: "usr_01" }
+            emailHash: { type: string, example: "hmac_sha256_hash" }
+            createdAt: { type: string, format: date-time }
+        session:
+          type: object
+          required: [id, userId, expiresAt, usedCount, ipAddresses, createdAt]
+          properties:
+            id: { type: string, example: "sess_01" }
+            userId: { type: string, example: "usr_01" }
+            expiresAt: { type: string, format: date-time }
+            lastUsedAt: { type: string, format: date-time, nullable: true }
+            usedCount: { type: integer, example: 0 }
+            ipAddresses:
+              type: array
+              items: { type: string }
+              example: ["203.0.113.10"]
+            revokedAt: { type: string, format: date-time, nullable: true }
+            createdAt: { type: string, format: date-time }
+        accessToken:
+          type: string
+          description: Bearer JWT access token.
+        refreshToken:
+          type: string
+          description: Refresh token.
+        magicLinkUrl:
+          type: string
+          nullable: true
+          description: Optional magic-link URL.
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          example: "rt_..."
+      additionalProperties: false
+
+    RefreshResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+          example: "eyJhbGciOi..."
+      additionalProperties: false
+
+    ReportGenerateRequest:
+      type: object
+      required: [name, standardIds]
+      properties:
+        name:
+          type: string
+          example: "My report"
+        standardIds:
+          type: array
+          items: { type: string }
+          example: ["std_01"]
+        includeGraphs:
+          type: boolean
+          default: false
+      additionalProperties: true
+
+    CustomReport:
+      type: object
+      required: [id, name, parameters, filePath, downloadCount, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        userId: { type: string, nullable: true }
+        parameters:
+          description: Structured generation parameters.
+        filePath: { type: string, example: "s3://bucket/reports/rep_01.pdf" }
+        downloadCount: { type: integer, example: 0 }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ReportGenerateResponse:
+      type: object
+      required: [ok, report]
+      properties:
+        ok: { type: boolean, example: true }
+        report:
+          $ref: "#/components/schemas/CustomReport"
+
+    AdminRole:
+      type: string
+      enum: [SUPERADMIN, ADMIN, AUDITOR, SUPPORT, READONLY]
+
+    AdminUser:
+      type: object
+      required: [id, email, role, twoFactorEnabled, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/AdminRole" }
+        twoFactorEnabled: { type: boolean }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+        twoFactorCode:
+          type: string
+          description: 6-digit 2FA code, if enabled.
+          pattern: "^[0-9]{6}$"
+          nullable: true
+        rememberMe:
+          type: boolean
+          default: false
+      additionalProperties: false
+
+    AdminLoginOk:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, example: true }
+        redirectTo: { type: string, example: "/admin/dashboard" }
+        twoFactorRequired: { type: boolean, example: false }
+
+    AuditLog:
+      type: object
+      required: [id, action, timestamp]
+      properties:
+        id: { type: string, example: "aud_01" }
+        action: { $ref: "#/components/schemas/AuditAction" }
+        userId: { type: string, nullable: true }
+        adminId: { type: string, nullable: true }
+        sessionTokenId: { type: string, nullable: true }
+        details:
+          description: Arbitrary structured details (JSON).
+          nullable: true
+        ipAddress: { type: string, nullable: true, example: "203.0.113.10" }
+        userAgent: { type: string, nullable: true }
+        timestamp: { type: string, format: date-time }
+
+    AuditExportRequest:
+      type: object
+      required: [format, start, end]
+      properties:
+        format:
+          type: string
+          enum: [csv, json]
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    AuditExportResponse:
+      type: object
+      required: [filename, contentType, body]
+      properties:
+        filename: { type: string, example: "audit-logs_2026-03-17_to_2026-03-18.csv" }
+        contentType: { type: string, example: "text/csv; charset=utf-8" }
+        body: { type: string, description: "Export contents (inline for simplicity)." }
+
+    SimpleOk:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        message: { type: string, nullable: true }
+

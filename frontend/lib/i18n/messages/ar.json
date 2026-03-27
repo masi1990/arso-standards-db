@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "معايير ARSO"
+  },
+  "common": {
+    "skipToContent": "تخطي إلى المحتوى",
+    "loading": "جارٍ التحميل…",
+    "error": "خطأ",
+    "success": "تم بنجاح",
+    "continue": "متابعة",
+    "close": "إغلاق",
+    "back": "رجوع",
+    "done": "تم"
+  },
+  "admin": {
+    "label": "الإدارة",
+    "signIn": "تسجيل الدخول",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "rememberMe": "تذكرني",
+    "forgotPassword": "نسيت كلمة المرور؟",
+    "twoFactorCode": "رمز التحقق بخطوتين",
+    "addTwoFactor": "هل لديك رمز 2FA؟ أضِفه",
+    "passwordHelp": "على الأقل 12 حرفًا مع أحرف كبيرة/صغيرة ورقم ورمز.",
+    "twoFactorHelp": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
+    "signingIn": "جارٍ تسجيل الدخول…",
+    "attemptsLogged": "يتم تسجيل المحاولات. كثرة الإخفاقات قد تؤدي إلى قفل الوصول.",
+    "needAccess": "تحتاج صلاحية؟ تواصل مع المسؤول.",
+    "resetPasswordTitle": "إعادة تعيين كلمة المرور",
+    "resetPasswordDesc": "هذه صفحة مؤقتة. نفّذ عملية إعادة تعيين آمنة في الخادم (محددة المعدّل، رموز منتهية الصلاحية).",
+    "resetSecurityReqTitle": "متطلبات الأمان",
+    "resetSecurityReq1": "لا تكشف ما إذا كان البريد موجودًا (تجنب تعداد الحسابات).",
+    "resetSecurityReq2": "استخدم رموزًا لمرة واحدة مع صلاحية قصيرة وحماية من إعادة الاستخدام.",
+    "resetSecurityReq3": "طبّق حدودًا صارمة لكل IP ولكل حساب.",
+    "backToSignIn": "العودة لتسجيل الدخول",
+    "dashboardTitle": "لوحة التحكم",
+    "dashboardPlaceholder": "لوحة تحكم الإدارة (مؤقتة). يجب على الخادم التحقق من جلسة الإدارة (ملف تعريف ارتباط HTTP-only) وحماية هذا المسار."
+  },
+  "dashboard": {
+    "title": "لوحة التحكم",
+    "logout": "تسجيل الخروج",
+    "buildReport": "إنشاء تقرير",
+    "openReportBuilder": "فتح مُنشئ التقارير",
+    "loadingSession": "جارٍ تحميل الجلسة…",
+    "sessionError": "خطأ في الجلسة:",
+    "notAuthenticated": "غير مصادق (الرمز مفقود).",
+    "authenticated": "تمت المصادقة",
+    "session": "جلسة",
+    "searchPlaceholder": "ابحث عن المعايير، أرقام ARS، أكواد HS…",
+    "authErrorTitle": "خطأ في المصادقة",
+    "loadErrorTitle": "فشل تحميل لوحة التحكم",
+    "unknownError": "خطأ غير معروف",
+    "retry": "إعادة المحاولة",
+    "categories": "الفئات",
+    "all": "الكل",
+    "thcCommittees": "لجان THC",
+    "popularSearches": "عمليات البحث الشائعة",
+    "noPopularSearches": "لا توجد عمليات بحث شائعة بعد."
+  },
+  "search": {
+    "search": "بحث",
+    "clear": "مسح البحث",
+    "loading": "جارٍ التحميل",
+    "suggestions": "اقتراحات",
+    "enterToSearch": "(اضغط Enter للبحث)",
+    "noSuggestions": "لا توجد اقتراحات.",
+    "recent": "حديث",
+    "popular": "شائع",
+    "clearRecent": "مسح عمليات البحث الأخيرة"
+  }
+}
+
