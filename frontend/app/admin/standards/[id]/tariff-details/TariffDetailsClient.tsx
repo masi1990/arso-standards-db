@@ -57,6 +57,10 @@ function deriveHeadingFromHsCode(hsCode: string): string {
   return `${digits.slice(0, 2)}.${digits.slice(2, 4)}`;
 }
 
+function normalizeHeadingDigits(value: string): string {
+  return String(value ?? "").replace(/\D/g, "").slice(0, 4);
+}
+
 async function createHsMapping(standardId: string, payload: { hsMappings: Array<{ hsCode: string; isPrimary?: boolean }>; isVerified?: boolean }) {
   const res = await fetch(`/api/admin/standards/${encodeURIComponent(standardId)}/hs-mappings`, {
     method: "POST",
@@ -210,6 +214,17 @@ export default function TariffDetailsClient({ id, role }: { id: string; role: Ad
   });
 
   const headings = tariffHeadingsQuery.data ?? [];
+  const headingDescriptionByDigits = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of headings) {
+      const key = normalizeHeadingDigits(h.heading);
+      if (!key) continue;
+      const desc = h.description?.trim();
+      if (desc) map.set(key, desc);
+    }
+    return map;
+  }, [headings]);
+
   const headingLabel = React.useMemo(() => {
     const found = headings.find((h) => h.heading === draftHsHeading);
     if (!found) return draftHsHeading || "";
@@ -305,7 +320,11 @@ export default function TariffDetailsClient({ id, role }: { id: string; role: Ad
                         ? "inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800"
                         : "inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800";
 
-                      const heading = m.tariffLine?.heading ?? m.tariffLine?.hsCode?.replace(/\D/g, "").slice(0, 4) ?? null;
+                      const headingDigits =
+                        normalizeHeadingDigits(m.tariffLine?.heading ?? "") || normalizeHeadingDigits(m.hsCode);
+                      const headingCode = headingDigits || "—";
+                      const headingDesc = headingDescriptionByDigits.get(headingDigits) ?? "—";
+                      const lineDesc = m.tariffLine?.description?.trim() || "No description";
 
                       return (
                         <div key={m.id} className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
@@ -315,9 +334,17 @@ export default function TariffDetailsClient({ id, role }: { id: string; role: Ad
                                 <div className="text-sm font-semibold text-gray-900">{m.hsCode}</div>
                                 {m.isPrimary ? <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-800">Primary</span> : null}
                               </div>
-                              <div className="mt-1 text-xs text-gray-600">
-                                {heading ? <span className="font-semibold">{heading}</span> : <span className="text-gray-400">—</span>} ·{" "}
-                                {m.tariffLine?.description ?? "No description"}
+                              <div className="mt-2 space-y-1 text-xs text-gray-700">
+                                <div className="flex flex-wrap items-start gap-2">
+                                  <span className="font-mono font-semibold text-gray-900">{headingCode}</span>
+                                  <span className="whitespace-normal break-words">{headingDesc}</span>
+                                </div>
+                                <div className="pl-4">
+                                  <div className="flex flex-wrap items-start gap-2">
+                                    <span className="font-mono text-gray-800">{m.hsCode}</span>
+                                    <span className="whitespace-normal break-words">{lineDesc}</span>
+                                  </div>
+                                </div>
                               </div>
                               <div className="mt-2 text-xs text-gray-500">
                                 Valid from {m.validFrom}

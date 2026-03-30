@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import type { Standard, StandardCategory, StandardHSMapping, THC, TechnicalCommittee } from "@/lib/api";
+import type { Standard, StandardCategory, StandardHSMapping, TariffLine, THC, TechnicalCommittee } from "@/lib/api";
 
 export type ResultsTableProps = {
   standards: Standard[];
@@ -949,47 +949,65 @@ export function ResultsTable({ standards, thcs, tcs, selectedStandards, onSelect
                               {maps.length === 0 ? (
                                 <div className="mt-2 text-sm text-gray-500">No tariff mappings available.</div>
                               ) : (
-                                <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
-                                  {maps.map((m) => (
-                                    <div
-                                      key={m.id}
-                                      className={cn(
-                                        "rounded-xl border p-3",
-                                        m.isPrimary ? "border-slate-300 bg-slate-100" : "border-gray-200 bg-gray-50",
-                                      )}
-                                    >
-                                      <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                          <div className="text-sm font-semibold text-gray-900">{m.hsCode}</div>
-                                          <div className="mt-0.5 text-[11px] text-gray-500">
-                                            Valid {m.validFrom}
-                                            {m.validTo ? ` → ${m.validTo}` : ""}
-                                          </div>
-                                        </div>
-                                        {m.isPrimary ? (
-                                          <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-800">
-                                            Primary
-                                          </span>
-                                        ) : null}
-                                      </div>
-
-                                      {m.tariffLine ? (
-                                        <div className="mt-2 text-xs text-gray-600">
-                                          <div className="line-clamp-2">
-                                            {m.tariffLine.heading ? <span className="font-semibold text-gray-800">{m.tariffLine.heading} · </span> : null}
-                                            {m.tariffLine.description ?? "—"}
-                                          </div>
-                                          <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-gray-500">
-                                            {m.tariffLine.baseRate != null ? <span>Base rate: {String(m.tariffLine.baseRate)}</span> : null}
-                                            {m.tariffLine.unit ? <span>Unit: {m.tariffLine.unit}</span> : null}
-                                            {m.tariffLine.isActive != null ? <span>{m.tariffLine.isActive ? "Active" : "Inactive"}</span> : null}
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <div className="mt-2 text-xs text-gray-500">No tariff line details.</div>
-                                      )}
-                                    </div>
-                                  ))}
+                                <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white">
+                                  <div className="overflow-x-auto">
+                                    <table className="min-w-full text-left">
+                                      <thead className="bg-gray-50">
+                                        <tr>
+                                          <th className="min-w-[420px] px-3 py-2 text-[11px] font-semibold text-gray-600">Heading / Tariff line</th>
+                                          <th className="px-3 py-2 text-[11px] font-semibold text-gray-600">Rate</th>
+                                          <th className="px-3 py-2 text-[11px] font-semibold text-gray-600">Active</th>
+                                          <th className="px-3 py-2 text-[11px] font-semibold text-gray-600">Map</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {maps.map((m) => {
+                                          const tariffLine = m.tariffLine as TariffLine | undefined;
+                                          const normalizedHeadingDigits =
+                                            tariffLine?.headingDigits?.replace(/\D/g, "").slice(0, 4) ||
+                                            tariffLine?.heading?.replace(/\D/g, "").slice(0, 4) ||
+                                            m.hsCode.replace(/\D/g, "").slice(0, 4);
+                                          const headingDisplay = normalizedHeadingDigits || "—";
+                                          const headingDesc = tariffLine?.headingDescription?.trim() || "—";
+                                          const lineDesc = m.tariffLine?.description ?? "—";
+                                          const rate = m.tariffLine?.baseRate != null ? String(m.tariffLine.baseRate) : "—";
+                                          const isActive = m.tariffLine?.isActive;
+                                          return (
+                                            <tr key={m.id} className={cn("border-t border-gray-100", m.isPrimary ? "bg-slate-50/70" : "bg-white")}>
+                                              <td className="px-3 py-2 text-xs text-gray-700">
+                                                <div className="space-y-1">
+                                                  <div className="flex flex-wrap items-start gap-2">
+                                                    <span className="font-mono font-semibold text-gray-900">{headingDisplay}</span>
+                                                    <span className="whitespace-normal break-words text-gray-700">{headingDesc}</span>
+                                                  </div>
+                                                  <div className="pl-4">
+                                                    <div className="flex flex-wrap items-start gap-2">
+                                                      <span className="font-mono text-gray-800">{m.hsCode}</span>
+                                                      <span className="whitespace-normal break-words text-gray-700">{lineDesc}</span>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              </td>
+                                              <td className="px-3 py-2 font-mono text-xs text-gray-700">{rate}</td>
+                                              <td className="px-3 py-2 text-xs text-gray-700">
+                                                {isActive == null ? "—" : isActive ? "Yes" : "No"}
+                                              </td>
+                                              <td className="px-3 py-2 text-xs">
+                                                <span
+                                                  className={cn(
+                                                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                                                    m.isPrimary ? "border-slate-300 bg-slate-100 text-slate-800" : "border-gray-200 bg-gray-50 text-gray-600",
+                                                  )}
+                                                >
+                                                  {m.isPrimary ? "Primary" : "Secondary"}
+                                                </span>
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                      </tbody>
+                                    </table>
+                                  </div>
                                 </div>
                               )}
                             </div>

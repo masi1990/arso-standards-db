@@ -442,7 +442,7 @@ function LandingPageInner() {
               </div>
 
               <h1 className="mt-4 text-3xl font-semibold leading-tight text-gray-900 sm:text-4xl">
-                Find African standards Mapping to EAC HS Codes tariff lines and Generate reports.
+              African Standards Mapping to the East Africa Community (EAC) Schedule tariff lines submitted to the African Continental Free Trade Area (AfCFTA)
               </h1>
               <p className="mt-4 text-sm leading-relaxed text-gray-600">
               A MODERN PORTAL THAT MAPS AFRICAN ARS STANDARDS TO EAC PROVISIONAL SCHEDULE OF TARIFF CONCESSIONS FOR THE AFRICAN CONTINENTAL FREE TRADE AREA (AFCFTA): CATEGORY A PRODUCTS.
@@ -494,7 +494,7 @@ function LandingPageInner() {
           <ol className="grid grid-cols-1 gap-3 md:grid-cols-4">
             {[
               { n: "1", t: "Request access", d: "Get a session token via email to access the dashboard." },
-              { n: "2", t: "Search & filter", d: "Use search, categories, and THC filters to narrow results." },
+              { n: "2", t: "Search & filter", d: "Use search, categories, and SHS filters to narrow results." },
               { n: "3", t: "Select standards", d: "Pick the relevant standards and inspect tariff mappings." },
               { n: "4", t: "Generate report", d: "Create a report and download." },
             ].map((s) => (

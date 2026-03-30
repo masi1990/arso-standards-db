@@ -43,6 +43,9 @@ export type TechnicalCommittee = {
 export type TariffLine = {
   hsCode: string;
   heading?: string | null;
+  headingDigits?: string | null;
+  headingDisplayCode?: string | null;
+  headingDescription?: string | null;
   description?: string | null;
   baseRate?: string | number | null;
   yearlyRates?: unknown;

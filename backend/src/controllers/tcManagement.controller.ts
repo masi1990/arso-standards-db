@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response, Router } from "express";
 import express from "express";
 import { Prisma, type AdminRole, type PrismaClient, type VerificationStatus } from "@prisma/client";
 
+import { parseCsv, serializeCsvRow } from "../utils/csv.js";
+
 import type { THC } from "@prisma/client";
 import type { TechnicalCommittee } from "@prisma/client";
 
@@ -121,6 +123,515 @@ async function assertCanMutateStandardForAdmin(
   if (!standard.tcId || !(managedTcIds ?? []).includes(standard.tcId)) {
     throw new TcManagementControllerError(403, "Not allowed to modify this standard", "STANDARD_UPDATE_FORBIDDEN");
   }
+}
+
+async function assertTcAccessibleForAdmin(
+  prisma: PrismaClient,
+  admin: { id: string; role: AdminRole },
+  tcId: string,
+): Promise<{ id: string; code: string; name: string; thcId: string }> {
+  const managedThcIds = await managedThcIdsForAdmin(prisma, admin.id, admin.role);
+  const managedTcIds = await managedTcIdsForAdmin(prisma, admin.id, admin.role);
+
+  const tc = await prisma.technicalCommittee.findUnique({
+    where: { id: tcId },
+    select: { id: true, code: true, name: true, thcId: true },
+  });
+  if (!tc) throw new TcManagementControllerError(404, "Technical committee not found", "TC_NOT_FOUND");
+  if (managedTcIds !== undefined && !managedTcIds.includes(tc.id)) {
+    throw new TcManagementControllerError(404, "Technical committee not found", "TC_NOT_FOUND");
+  }
+  if (managedTcIds === undefined && managedThcIds !== undefined && !managedThcIds.includes(tc.thcId)) {
+    throw new TcManagementControllerError(404, "Technical committee not found", "TC_NOT_FOUND");
+  }
+  return tc;
+}
+
+type StandardCreateTxInput = {
+  arsNumber: string;
+  titleEn: string;
+  titleFr?: string | null;
+  titleAr?: string | null;
+  titlePt?: string | null;
+  category: string;
+  status: string;
+  year: number;
+  thcId: string;
+  tcId: string | null;
+  version: string | null;
+  hsMappings: Array<{ hsCode: string; isPrimary: boolean }>;
+  requestedIsVerified: boolean;
+};
+
+async function standardCreateTransaction(tx: Prisma.TransactionClient, admin: { id: string }, input: StandardCreateTxInput) {
+  const verificationStatusVerified: VerificationStatus = "VERIFIED";
+  const verificationStatusInReview: VerificationStatus = "IN_REVIEW";
+
+  const hsCodes = [...new Set(input.hsMappings.map((m) => m.hsCode))];
+  const primaryHsCode = (() => {
+    const provided = input.hsMappings.find((m) => m.isPrimary);
+    if (provided?.hsCode) return provided.hsCode;
+    return hsCodes[0] ?? null;
+  })();
+
+  const isVerified = input.requestedIsVerified && hsCodes.length > 0;
+
+  const standard = await tx.standard.create({
+    data: {
+      arsNumber: input.arsNumber,
+      titleEn: input.titleEn,
+      titleFr: input.titleFr ?? null,
+      titleAr: input.titleAr ?? null,
+      titlePt: input.titlePt ?? null,
+      category: input.category as any,
+      status: input.status as any,
+      year: input.year,
+      thcId: input.thcId,
+      tcId: input.tcId,
+      version: input.version,
+      isVerified,
+      verifiedById: isVerified ? admin.id : null,
+      verifiedAt: isVerified ? new Date() : null,
+    },
+    include: {
+      thc: true,
+      tc: true,
+    },
+  });
+
+  if (hsCodes.length === 0) {
+    return standard;
+  }
+
+  const now = new Date();
+
+  const activeTariffs = await tx.tariffLine.findMany({
+    where: { hsCode: { in: hsCodes }, isActive: true },
+    select: { hsCode: true },
+  });
+  const activeSet = new Set(activeTariffs.map((t) => t.hsCode));
+  const missing = hsCodes.filter((c) => !activeSet.has(c));
+  if (missing.length) {
+    throw new TcManagementControllerError(
+      404,
+      "Some HS codes were not found in the active tariff table",
+      "HS_CODES_NOT_FOUND",
+      { missing },
+    );
+  }
+
+  for (const m of input.hsMappings) {
+    const isPrimary = primaryHsCode != null ? m.hsCode === primaryHsCode : false;
+
+    const existing = await tx.standardHSMapping.findFirst({
+      where: { standardId: standard.id, hsCode: m.hsCode, validTo: null },
+      select: { id: true },
+    });
+
+    if (existing) {
+      await tx.standardHSMapping.update({
+        where: { id: existing.id },
+        data: {
+          isPrimary,
+          isVerified,
+          verifiedAt: isVerified ? now : null,
+          verifiedById: isVerified ? admin.id : null,
+          verificationStatus: isVerified ? verificationStatusVerified : verificationStatusInReview,
+        },
+      });
+
+      if (isVerified) {
+        await tx.standardMappingVerification.upsert({
+          where: { mappingId: existing.id },
+          create: {
+            mappingId: existing.id,
+            verifierId: admin.id,
+            status: verificationStatusVerified,
+            verifiedAt: now,
+          },
+          update: {
+            verifierId: admin.id,
+            status: verificationStatusVerified,
+            verifiedAt: now,
+          },
+        });
+      }
+    } else {
+      const mapping = await tx.standardHSMapping.create({
+        data: {
+          standardId: standard.id,
+          hsCode: m.hsCode,
+          isPrimary,
+          validFrom: now,
+          validTo: null,
+          isVerified,
+          verifiedAt: isVerified ? now : null,
+          verifiedById: isVerified ? admin.id : null,
+          verificationStatus: isVerified ? verificationStatusVerified : verificationStatusInReview,
+        },
+        select: { id: true },
+      });
+
+      if (isVerified) {
+        await tx.standardMappingVerification.create({
+          data: {
+            mappingId: mapping.id,
+            verifierId: admin.id,
+            status: verificationStatusVerified,
+            verifiedAt: now,
+          },
+        });
+      }
+    }
+  }
+
+  const activeMappings = await tx.standardHSMapping.findMany({
+    where: { standardId: standard.id, validTo: null },
+    select: { isVerified: true },
+  });
+  const allVerified = activeMappings.length > 0 && activeMappings.every((m) => m.isVerified);
+
+  return tx.standard.update({
+    where: { id: standard.id },
+    data: {
+      isVerified: allVerified,
+      verifiedById: allVerified ? admin.id : null,
+      verifiedAt: allVerified ? now : null,
+    },
+    include: {
+      thc: true,
+      tc: true,
+    },
+  });
+}
+
+/** Stable internal keys (used after header normalization). */
+const CSV_FIELD_KEYS = [
+  "arsNumber",
+  "titleEn",
+  "titleFr",
+  "titleAr",
+  "titlePt",
+  "category",
+  "year",
+  "status",
+  "version",
+  "hsCodes",
+  "primaryHsCode",
+  "markVerified",
+] as const;
+
+type CsvFieldKey = (typeof CSV_FIELD_KEYS)[number];
+
+/** User-visible column titles in the CSV template and export. */
+const CSV_HEADER_LABEL: Record<CsvFieldKey, string> = {
+  arsNumber: "ARS number",
+  titleEn: "English title",
+  titleFr: "French title",
+  titleAr: "Arabic title",
+  titlePt: "Portuguese title",
+  category: "Category",
+  year: "Year",
+  status: "Status",
+  version: "Version",
+  hsCodes: "HS codes",
+  primaryHsCode: "Primary HS code",
+  markVerified: "Mark verified",
+};
+
+const CSV_HEADER_ROW = CSV_FIELD_KEYS.map((k) => CSV_HEADER_LABEL[k]);
+
+function normalizeCsvHeader(h: string): string {
+  const raw = h.replace(/^\uFEFF/, "").trim();
+  const t = raw.toLowerCase();
+  const aliases: Record<string, CsvFieldKey> = {
+    // User-friendly headers
+    "ars number": "arsNumber",
+    "english title": "titleEn",
+    "french title": "titleFr",
+    "arabic title": "titleAr",
+    "portuguese title": "titlePt",
+    "hs codes": "hsCodes",
+    "primary hs code": "primaryHsCode",
+    "mark verified": "markVerified",
+    category: "category",
+    year: "year",
+    status: "status",
+    version: "version",
+    // Legacy / technical headers (still accepted)
+    arsnumber: "arsNumber",
+    ars_number: "arsNumber",
+    ars: "arsNumber",
+    "ars #": "arsNumber",
+    titleen: "titleEn",
+    title_en: "titleEn",
+    title: "titleEn",
+    titlefr: "titleFr",
+    title_fr: "titleFr",
+    titlear: "titleAr",
+    title_ar: "titleAr",
+    titlept: "titlePt",
+    title_pt: "titlePt",
+    hs_codes: "hsCodes",
+    hscodes: "hsCodes",
+    hs: "hsCodes",
+    primary_hs_code: "primaryHsCode",
+    primaryhscode: "primaryHsCode",
+    primary: "primaryHsCode",
+    mark_verified: "markVerified",
+    markverified: "markVerified",
+    verified: "markVerified",
+    is_verified: "markVerified",
+  };
+  if (aliases[t]) return aliases[t];
+  if (CSV_FIELD_KEYS.includes(raw as CsvFieldKey)) return raw;
+  return raw;
+}
+
+function splitHsCodesCell(raw: string): string[] {
+  const s = String(raw ?? "").trim();
+  if (!s) return [];
+  return [
+    ...new Set(
+      s
+        .split(/[|;,\n]+/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+function normalizeHsCodeCsvValue(raw: string): string {
+  return String(raw ?? "").replace(/\D/g, "").slice(0, 8);
+}
+
+function buildStandardsCsvInstructionBlock(): string {
+  const lines = [
+    "# ARSO bulk standards import — lines starting with # are instructions only (ignored on import).",
+    "# Scope: One technical committee per file. The TC is chosen in the admin when you import; THC and TC IDs are not in this sheet.",
+    "# Column header row: must appear exactly once below this block (same spelling as the template).",
+    "#",
+    "# Category (required): exactly one of these values (copy spelling):",
+    "#   Products_Goods | Services | Tests_Analysis_Sampling | Codes_Glossaries_Units",
+    "#",
+    "# Status (optional; default UNDER_DEVELOPMENT):",
+    "#   UNDER_DEVELOPMENT | APPROVED_PUBLISHED",
+    "#",
+    "# Mark verified (optional; true/false/yes/no):",
+    "#   Only meaningful when HS codes are listed. HS codes must exist as active lines in the tariff table.",
+    "#   If you request verified but codes are missing or invalid, the row may fail or not verify.",
+    "#",
+    "# HS codes (optional): for Products / Goods you can map tariff lines.",
+    "#   Multiple codes: separate with | or ; or comma — example: 0101.21.00|0101.29.00|0101.30.00",
+    "#",
+    "# Primary HS code (optional): must match one of the HS codes in the same row.",
+    "#   Leave blank to treat the first HS code in the list as primary.",
+    "#",
+    "# Year: whole number between 1900 and 2200.",
+  ];
+  return lines.join("\n");
+}
+
+function buildStandardsCsvTemplate(): string {
+  const header = serializeCsvRow([...CSV_HEADER_ROW]);
+  const example = serializeCsvRow([
+    "ARS-EXAMPLE-001",
+    "Example standard title (English)",
+    "",
+    "",
+    "",
+    "Products_Goods",
+    String(new Date().getUTCFullYear()),
+    "UNDER_DEVELOPMENT",
+    "",
+    "0101.21.00|0101.29.00",
+    "0101.21.00",
+    "false",
+  ]);
+  return `\uFEFF${buildStandardsCsvInstructionBlock()}\n${header}\n${example}\n`;
+}
+
+const STANDARD_CATEGORY_SET = new Set(["Products_Goods", "Services", "Tests_Analysis_Sampling", "Codes_Glossaries_Units"]);
+
+function extractCsvDataSection(text: string): {
+  headerRow: string[];
+  dataRows: Array<{ line: number; cells: string[] }>;
+} {
+  const table = parseCsv(text);
+  if (table.length === 0) {
+    throw new TcManagementControllerError(400, "CSV is empty", "CSV_EMPTY");
+  }
+  let start = 0;
+  while (start < table.length) {
+    const row = table[start]!;
+    const first = String(row[0] ?? "").replace(/^\uFEFF/, "").trim();
+    if (row.every((c) => !String(c).trim()) || first.startsWith("#")) {
+      start++;
+      continue;
+    }
+    break;
+  }
+  if (start >= table.length) {
+    throw new TcManagementControllerError(400, "CSV has no header row", "CSV_NO_HEADER");
+  }
+  const headerRow = table[start]!.map(normalizeCsvHeader);
+  const dataRows: Array<{ line: number; cells: string[] }> = [];
+  for (let r = start + 1; r < table.length; r++) {
+    const cells = table[r]!;
+    if (cells.every((c) => !String(c).trim())) continue;
+    if (String(cells[0] ?? "").trim().startsWith("#")) continue;
+    dataRows.push({ line: r + 1, cells });
+  }
+  return { headerRow, dataRows };
+}
+
+function makeGetterFromCells(cells: string[], headerRow: string[]): (name: CsvFieldKey) => string {
+  const colIndex = (name: CsvFieldKey) => headerRow.indexOf(name);
+  return (name: CsvFieldKey) => {
+    const i = colIndex(name);
+    return i < 0 ? "" : String(cells[i] ?? "").trim();
+  };
+}
+
+function makeGetterFromFields(fields: Partial<Record<CsvFieldKey, string>>): (name: CsvFieldKey) => string {
+  return (name: CsvFieldKey) => String(fields[name] ?? "").trim();
+}
+
+function fieldsFromGetter(get: (name: CsvFieldKey) => string): Record<CsvFieldKey, string> {
+  const o = {} as Record<CsvFieldKey, string>;
+  for (const k of CSV_FIELD_KEYS) {
+    o[k] = get(k);
+  }
+  return o;
+}
+
+function validateCsvRowFields(get: (name: CsvFieldKey) => string): { errors: string[]; input: StandardCreateTxInput | null } {
+  const arsNumber = get("arsNumber");
+  const titleEn = get("titleEn");
+  if (!arsNumber && !titleEn) {
+    return { errors: [], input: null };
+  }
+
+  const errors: string[] = [];
+  if (!arsNumber) errors.push(`Missing "${CSV_HEADER_LABEL.arsNumber}"`);
+  if (!titleEn) errors.push(`Missing "${CSV_HEADER_LABEL.titleEn}"`);
+
+  const category = get("category");
+  if (!category) errors.push(`Missing "${CSV_HEADER_LABEL.category}"`);
+  else if (!STANDARD_CATEGORY_SET.has(category)) {
+    errors.push(
+      `Invalid "${CSV_HEADER_LABEL.category}" — use Products_Goods, Services, Tests_Analysis_Sampling, or Codes_Glossaries_Units`,
+    );
+  }
+
+  const yearRaw = get("year");
+  const year = Number(yearRaw);
+  if (!yearRaw || !Number.isFinite(year) || year < 1900 || year > 2200) {
+    errors.push(`Invalid or missing "${CSV_HEADER_LABEL.year}" (whole number 1900–2200)`);
+  }
+
+  let status = get("status") || "UNDER_DEVELOPMENT";
+  if (status !== "APPROVED_PUBLISHED" && status !== "UNDER_DEVELOPMENT") {
+    errors.push(`Invalid "${CSV_HEADER_LABEL.status}" — use UNDER_DEVELOPMENT or APPROVED_PUBLISHED`);
+  }
+
+  const mvRaw = get("markVerified");
+  if (mvRaw && parseOptionalBoolean(mvRaw) === undefined) {
+    errors.push(`Invalid "${CSV_HEADER_LABEL.markVerified}" — use true, false, yes, or no`);
+  }
+
+  const hsCodesRaw = splitHsCodesCell(get("hsCodes"));
+  const hsCodesDedup: string[] = [];
+  const seenHsNormalized = new Set<string>();
+  for (const code of hsCodesRaw) {
+    const normalized = normalizeHsCodeCsvValue(code);
+    if (!normalized || seenHsNormalized.has(normalized)) continue;
+    seenHsNormalized.add(normalized);
+    hsCodesDedup.push(code);
+  }
+  const hsCodes = hsCodesDedup;
+  const primaryHsCode = get("primaryHsCode") || "";
+  const markVerified = parseOptionalBoolean(get("markVerified")) ?? false;
+
+  const primaryHsCodeNormalized = normalizeHsCodeCsvValue(primaryHsCode);
+  if (primaryHsCode && hsCodes.length > 0 && !seenHsNormalized.has(primaryHsCodeNormalized)) {
+    errors.push(
+      `"${CSV_HEADER_LABEL.primaryHsCode}" must be one of the "${CSV_HEADER_LABEL.hsCodes}" values in this row`,
+    );
+  }
+
+  if (errors.length) {
+    return { errors, input: null };
+  }
+
+  const versionRaw = get("version");
+  const version = versionRaw ? versionRaw : null;
+  const primaryMatchedHsCode =
+    primaryHsCodeNormalized && hsCodes.length > 0
+      ? hsCodes.find((code) => normalizeHsCodeCsvValue(code) === primaryHsCodeNormalized) ?? ""
+      : "";
+  const hsMappings = hsCodes.map((code) => ({
+    hsCode: code,
+    isPrimary: primaryMatchedHsCode ? normalizeHsCodeCsvValue(code) === normalizeHsCodeCsvValue(primaryMatchedHsCode) : false,
+  }));
+  if (!primaryMatchedHsCode && hsMappings.length > 0) {
+    hsMappings[0] = { hsCode: hsMappings[0]!.hsCode, isPrimary: true };
+  }
+
+  return {
+    errors: [],
+    input: {
+      arsNumber,
+      titleEn,
+      titleFr: get("titleFr") || null,
+      titleAr: get("titleAr") || null,
+      titlePt: get("titlePt") || null,
+      category: category!,
+      status,
+      year,
+      thcId: "",
+      tcId: null,
+      version,
+      hsMappings,
+      requestedIsVerified: markVerified,
+    },
+  };
+}
+
+function parseStandardsCsvForImport(text: string): StandardCreateTxInput[] {
+  const { headerRow, dataRows } = extractCsvDataSection(text);
+  const out: StandardCreateTxInput[] = [];
+  for (const { line, cells } of dataRows) {
+    const get = makeGetterFromCells(cells, headerRow);
+    const { errors, input } = validateCsvRowFields(get);
+    if (input === null && errors.length === 0) continue;
+    if (!input || errors.length) {
+      throw new TcManagementControllerError(400, `Line ${line}: ${errors.join("; ")}`, "CSV_ROW_INVALID", { line, errors });
+    }
+    out.push(input);
+  }
+  if (out.length === 0) {
+    throw new TcManagementControllerError(400, "No data rows in CSV", "CSV_NO_ROWS");
+  }
+  return out;
+}
+
+function parseStandardsCsvForPreview(text: string): {
+  rows: Array<{ line: number; fields: Record<CsvFieldKey, string>; errors: string[] }>;
+} {
+  const { headerRow, dataRows } = extractCsvDataSection(text);
+  const rows: Array<{ line: number; fields: Record<CsvFieldKey, string>; errors: string[] }> = [];
+  for (const { line, cells } of dataRows) {
+    const get = makeGetterFromCells(cells, headerRow);
+    const { errors, input } = validateCsvRowFields(get);
+    if (input === null && errors.length === 0) continue;
+    rows.push({
+      line,
+      fields: fieldsFromGetter(get),
+      errors,
+    });
+  }
+  return { rows };
 }
 
 export function createTcManagementController(deps: ControllerDeps): Router {
@@ -381,18 +892,6 @@ export function createTcManagementController(deps: ControllerDeps): Router {
           }))
           .filter((m) => m.hsCode);
 
-        const hsCodes = [...new Set(hsMappings.map((m) => m.hsCode))];
-        const primaryHsCode = (() => {
-          const provided = hsMappings.find((m) => m.isPrimary);
-          if (provided?.hsCode) return provided.hsCode;
-          return hsCodes[0] ?? null;
-        })();
-
-        // If the user ticks "verified" but provides no mappings, treat as "not verified".
-        const isVerified = requestedIsVerified && hsCodes.length > 0;
-
-        const verificationStatusVerified: VerificationStatus = "VERIFIED";
-        const verificationStatusInReview: VerificationStatus = "IN_REVIEW";
         const admin = getCurrentAdmin(req);
         const managedTcIds = await managedTcIdsForAdmin(deps.prisma, admin.id, admin.role);
 
@@ -422,130 +921,20 @@ export function createTcManagementController(deps: ControllerDeps): Router {
         }
 
         const created = await deps.prisma.$transaction(async (tx) => {
-          const standard = await tx.standard.create({
-            data: {
-              arsNumber,
-              titleEn,
-              category: category as any,
-              status: status as any,
-              year,
-              thcId,
-              tcId: tcIdRaw || null,
-              version,
-              isVerified,
-              verifiedById: isVerified ? admin.id : null,
-              verifiedAt: isVerified ? new Date() : null,
-            },
-            include: {
-              thc: true,
-              tc: true,
-            },
-          });
-
-          if (hsCodes.length === 0) {
-            return standard;
-          }
-
-          const now = new Date();
-
-          const activeTariffs = await tx.tariffLine.findMany({
-            where: { hsCode: { in: hsCodes }, isActive: true },
-            select: { hsCode: true },
-          });
-          const activeSet = new Set(activeTariffs.map((t) => t.hsCode));
-          const missing = hsCodes.filter((c) => !activeSet.has(c));
-          if (missing.length) {
-            throw new TcManagementControllerError(
-              404,
-              "Some HS codes were not found in the active tariff table",
-              "HS_CODES_NOT_FOUND",
-              { missing },
-            );
-          }
-
-          // Create/update mappings for this standard (initial validity window starts now).
-          for (const m of hsMappings) {
-            const isPrimary = primaryHsCode != null ? m.hsCode === primaryHsCode : false;
-
-            const existing = await tx.standardHSMapping.findFirst({
-              where: { standardId: standard.id, hsCode: m.hsCode, validTo: null },
-              select: { id: true },
-            });
-
-            if (existing) {
-              await tx.standardHSMapping.update({
-                where: { id: existing.id },
-                data: {
-                  isPrimary,
-                  isVerified,
-                  verifiedAt: isVerified ? now : null,
-                  verifiedById: isVerified ? admin.id : null,
-                  verificationStatus: isVerified ? verificationStatusVerified : verificationStatusInReview,
-                },
-              });
-
-              if (isVerified) {
-                await tx.standardMappingVerification.upsert({
-                  where: { mappingId: existing.id },
-                  create: {
-                    mappingId: existing.id,
-                    verifierId: admin.id,
-                    status: verificationStatusVerified,
-                    verifiedAt: now,
-                  },
-                  update: {
-                    verifierId: admin.id,
-                    status: verificationStatusVerified,
-                    verifiedAt: now,
-                  },
-                });
-              }
-            } else {
-              const mapping = await tx.standardHSMapping.create({
-                data: {
-                  standardId: standard.id,
-                  hsCode: m.hsCode,
-                  isPrimary,
-                  validFrom: now,
-                  validTo: null,
-                  isVerified,
-                  verifiedAt: isVerified ? now : null,
-                  verifiedById: isVerified ? admin.id : null,
-                  verificationStatus: isVerified ? verificationStatusVerified : verificationStatusInReview,
-                },
-                select: { id: true },
-              });
-
-              if (isVerified) {
-                await tx.standardMappingVerification.create({
-                  data: {
-                    mappingId: mapping.id,
-                    verifierId: admin.id,
-                    status: verificationStatusVerified,
-                    verifiedAt: now,
-                  },
-                });
-              }
-            }
-          }
-
-          const activeMappings = await tx.standardHSMapping.findMany({
-            where: { standardId: standard.id, validTo: null },
-            select: { isVerified: true },
-          });
-          const allVerified = activeMappings.length > 0 && activeMappings.every((m) => m.isVerified);
-
-          return tx.standard.update({
-            where: { id: standard.id },
-            data: {
-              isVerified: allVerified,
-              verifiedById: allVerified ? admin.id : null,
-              verifiedAt: allVerified ? now : null,
-            },
-            include: {
-              thc: true,
-              tc: true,
-            },
+          return standardCreateTransaction(tx, admin, {
+            arsNumber,
+            titleEn,
+            titleFr: null,
+            titleAr: null,
+            titlePt: null,
+            category,
+            status,
+            year,
+            thcId,
+            tcId: tcIdRaw || null,
+            version,
+            hsMappings,
+            requestedIsVerified,
           });
         });
 
@@ -1210,6 +1599,175 @@ export function createTcManagementController(deps: ControllerDeps): Router {
         if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
           return next(new TcManagementControllerError(409, "Cannot delete standard due to related records.", "STANDARD_DELETE_CONFLICT"));
         }
+        return next(e);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Per-TC standards CSV (template, export, import)
+  // ---------------------------------------------------------------------------
+
+  router.get(
+    "/tcs/:tcId/standards-csv/template",
+    requireRole(["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"]),
+    async (req: Request<{ tcId: string }>, res, next) => {
+      try {
+        const tcId = asString(req.params.tcId);
+        if (!tcId) throw new TcManagementControllerError(400, "Missing tcId", "TC_ID_MISSING");
+        const admin = getCurrentAdmin(req);
+        const tc = await assertTcAccessibleForAdmin(deps.prisma, admin, tcId);
+
+        const filename = `standards-template-${tc.code.replace(/[^\w.-]+/g, "_")}.csv`;
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+        return res.send(buildStandardsCsvTemplate());
+      } catch (e) {
+        return next(e);
+      }
+    },
+  );
+
+  router.get(
+    "/tcs/:tcId/standards-csv/export",
+    requireRole(["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"]),
+    async (req: Request<{ tcId: string }>, res, next) => {
+      try {
+        const tcId = asString(req.params.tcId);
+        if (!tcId) throw new TcManagementControllerError(400, "Missing tcId", "TC_ID_MISSING");
+        const admin = getCurrentAdmin(req);
+        const tc = await assertTcAccessibleForAdmin(deps.prisma, admin, tcId);
+
+        const standards = await deps.prisma.standard.findMany({
+          where: { tcId: tc.id },
+          orderBy: [{ year: "desc" }, { arsNumber: "asc" }],
+          include: {
+            hsMappings: {
+              where: { validTo: null },
+              orderBy: [{ isPrimary: "desc" }, { hsCode: "asc" }],
+            },
+          },
+        });
+
+        const header = serializeCsvRow(["ID", ...CSV_HEADER_ROW]);
+        const lines = [header];
+        for (const s of standards) {
+          const hsCodes = s.hsMappings.map((m) => m.hsCode);
+          const primary = s.hsMappings.find((m) => m.isPrimary)?.hsCode ?? hsCodes[0] ?? "";
+          const row = [
+            s.id,
+            s.arsNumber,
+            s.titleEn,
+            s.titleFr ?? "",
+            s.titleAr ?? "",
+            s.titlePt ?? "",
+            s.category,
+            String(s.year),
+            s.status,
+            s.version ?? "",
+            hsCodes.join("|"),
+            primary,
+            s.isVerified ? "true" : "false",
+          ];
+          lines.push(serializeCsvRow(row));
+        }
+
+        const filename = `standards-export-${tc.code.replace(/[^\w.-]+/g, "_")}.csv`;
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+        const exportNote = `# Export: TC ${tc.code} — ${standards.length} standard(s). Data rows follow the header row.\n`;
+        return res.send(`\uFEFF${buildStandardsCsvInstructionBlock()}\n${exportNote}${lines.join("\n")}\n`);
+      } catch (e) {
+        return next(e);
+      }
+    },
+  );
+
+  router.post(
+    "/tcs/:tcId/standards-csv/preview",
+    requireRole(["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"]),
+    async (req: Request<{ tcId: string }, {}, { csv?: string }>, res, next) => {
+      try {
+        const tcId = asString(req.params.tcId);
+        if (!tcId) throw new TcManagementControllerError(400, "Missing tcId", "TC_ID_MISSING");
+        const admin = getCurrentAdmin(req);
+        const tc = await assertTcAccessibleForAdmin(deps.prisma, admin, tcId);
+
+        const csvRaw = req.body?.csv;
+        const csvText = typeof csvRaw === "string" ? csvRaw : "";
+        if (!csvText.trim()) {
+          throw new TcManagementControllerError(400, "Missing csv body field", "CSV_BODY_MISSING");
+        }
+
+        const { rows } = parseStandardsCsvForPreview(csvText);
+        return res.json({
+          tc: { id: tc.id, code: tc.code, name: tc.name },
+          rowCount: rows.length,
+          rows,
+        });
+      } catch (e) {
+        return next(e);
+      }
+    },
+  );
+
+  router.post(
+    "/tcs/:tcId/standards-csv/apply",
+    requireRole(["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"]),
+    async (req: Request<{ tcId: string }, {}, { rows?: Array<Partial<Record<CsvFieldKey, string>>> }>, res, next) => {
+      try {
+        const tcId = asString(req.params.tcId);
+        if (!tcId) throw new TcManagementControllerError(400, "Missing tcId", "TC_ID_MISSING");
+        const admin = getCurrentAdmin(req);
+        const tc = await assertTcAccessibleForAdmin(deps.prisma, admin, tcId);
+
+        const bodyRows = req.body?.rows;
+        if (!Array.isArray(bodyRows) || bodyRows.length === 0) {
+          throw new TcManagementControllerError(400, "No rows to apply", "CSV_APPLY_EMPTY");
+        }
+
+        const thcId = tc.thcId;
+        const createdIds: string[] = [];
+
+        await deps.prisma.$transaction(async (tx) => {
+          let rowNum = 0;
+          for (const raw of bodyRows) {
+            rowNum++;
+            const get = makeGetterFromFields(raw ?? {});
+            const { errors, input } = validateCsvRowFields(get);
+            if (!input || errors.length) {
+              throw new TcManagementControllerError(
+                400,
+                `Row ${rowNum}: ${errors.join("; ") || "Invalid row"}`,
+                "CSV_APPLY_ROW_INVALID",
+                { rowNum, errors },
+              );
+            }
+            try {
+              const one = await standardCreateTransaction(tx, admin, {
+                ...input,
+                thcId,
+                tcId: tc.id,
+              });
+              createdIds.push(one.id);
+            } catch (e) {
+              if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+                throw new TcManagementControllerError(
+                  409,
+                  `Row ${rowNum}: duplicate ARS number (already in the database)`,
+                  "CSV_IMPORT_DUPLICATE_ARS",
+                );
+              }
+              if (e instanceof TcManagementControllerError) {
+                throw new TcManagementControllerError(e.status, `Row ${rowNum}: ${e.message}`, e.code, e.details);
+              }
+              throw e;
+            }
+          }
+        });
+
+        return res.status(201).json({ ok: true, created: createdIds.length, standardIds: createdIds });
+      } catch (e) {
         return next(e);
       }
     },

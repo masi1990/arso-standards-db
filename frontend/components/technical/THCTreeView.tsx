@@ -159,7 +159,7 @@ export function THCTreeView({
       <input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search THC or TC"
+        placeholder="Search SHC or TC"
         className="mt-3 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-slate-500"
       />
 

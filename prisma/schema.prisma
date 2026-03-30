@@ -169,7 +169,7 @@ model TariffLine {
   /// Optional FK to `TariffHeading` (derived from `headingDigits`).
   headingRef TariffHeading? @relation(fields: [headingDigits], references: [digits], onDelete: SetNull, onUpdate: Cascade)
 
-  /// Description of the tariff line.
+  /// Description of this tariff line / HS code (distinct from the 4-digit `TariffHeading.description`).
   description String?
 
   /// Default/base rate when no year override exists.
@@ -215,7 +215,7 @@ model TariffHeading {
   /// Display code with dot notation ("51.01").
   displayCode String @db.VarChar(5)
 
-  /// Description of the heading (the 4-digit row in tariff tables).
+  /// Description of the 4-digit HS heading row (distinct from `TariffLine.description` on each line).
   description String?
 
   /// Tariff lines that belong to this heading.

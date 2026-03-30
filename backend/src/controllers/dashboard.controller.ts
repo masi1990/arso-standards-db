@@ -164,7 +164,11 @@ export function createDashboardController(deps: ControllerDeps) {
             where: { validTo: null },
             orderBy: [{ isPrimary: "desc" }, { validFrom: "desc" }],
             include: {
-              tariffLine: true,
+              tariffLine: {
+                include: {
+                  headingRef: true,
+                },
+              },
             },
           },
         },
@@ -188,6 +192,25 @@ export function createDashboardController(deps: ControllerDeps) {
         technicalCommitteesPromise,
         popularSearchesPromise,
       ]);
+
+      const headingDigitsSet = new Set<string>();
+      for (const s of standards) {
+        for (const m of s.hsMappings) {
+          const digitsFromHeadingDigits = m.tariffLine?.headingDigits?.replace(/\D/g, "").slice(0, 4) ?? "";
+          const digitsFromHeading = m.tariffLine?.heading?.replace(/\D/g, "").slice(0, 4) ?? "";
+          const digitsFromHsCode = m.hsCode.replace(/\D/g, "").slice(0, 4);
+          const digits = digitsFromHeadingDigits || digitsFromHeading || digitsFromHsCode;
+          if (digits.length === 4) headingDigitsSet.add(digits);
+        }
+      }
+
+      const headingDescriptions = headingDigitsSet.size
+        ? await prisma.tariffHeading.findMany({
+            where: { digits: { in: [...headingDigitsSet] } },
+            select: { digits: true, displayCode: true, description: true },
+          })
+        : [];
+      const headingByDigits = new Map(headingDescriptions.map((h) => [h.digits, h]));
 
       const popularSearches = formatPopularSearches(
         // convert to the requested raw string[] shape: [term, count, term2, count2...]
@@ -250,6 +273,18 @@ export function createDashboardController(deps: ControllerDeps) {
               validTo: m.validTo,
               tariffLine: m.tariffLine
                 ? {
+                    ...(() => {
+                      const digitsFromHeadingDigits = m.tariffLine.headingDigits?.replace(/\D/g, "").slice(0, 4) ?? "";
+                      const digitsFromHeading = m.tariffLine.heading?.replace(/\D/g, "").slice(0, 4) ?? "";
+                      const digitsFromHsCode = m.hsCode.replace(/\D/g, "").slice(0, 4);
+                      const headingDigits = digitsFromHeadingDigits || digitsFromHeading || digitsFromHsCode || null;
+                      const headingRef = (headingDigits && headingByDigits.get(headingDigits)) || null;
+                      return {
+                        headingDigits,
+                        headingDisplayCode: headingRef?.displayCode ?? m.tariffLine.headingRef?.displayCode ?? null,
+                        headingDescription: headingRef?.description ?? m.tariffLine.headingRef?.description ?? null,
+                      };
+                    })(),
                     hsCode: m.tariffLine.hsCode,
                     heading: m.tariffLine.heading,
                     description: m.tariffLine.description,

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StandardForm } from "@/components/standards/StandardForm";
@@ -30,6 +31,8 @@ type StandardRow = {
 };
 
 type ManagedTcRow = { id: string };
+
+type TcOptionRow = { id: string; code: string; name: string };
 
 type ListResponse = {
   total: number;
@@ -97,7 +100,10 @@ function formatHeadingFromDigits(digits4: string): string {
   return `${d.slice(0, 2)}.${d.slice(2, 4)}`;
 }
 
+const STANDARDS_CSV_IMPORT_DRAFT_KEY = "standardsCsvImportDraft";
+
 export default function StandardsListClient({ role }: { role: AdminRole }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState("");
   const [category, setCategory] = React.useState("all");
@@ -173,6 +179,26 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
   });
   const managedTcIds = React.useMemo(() => new Set((managedTcsQuery.data ?? []).map((t) => t.id)), [managedTcsQuery.data]);
 
+  const csvTcsQuery = useQuery({
+    queryKey: ["admin-tcs-csv-options"],
+    queryFn: () => fetchJson<TcOptionRow[]>("/api/admin/tcs"),
+    staleTime: 20_000,
+    enabled: canCreate,
+  });
+  const [bulkCsvTcId, setBulkCsvTcId] = React.useState("");
+  const [csvBusy, setCsvBusy] = React.useState<"template" | "export" | "import" | null>(null);
+  const [csvMsg, setCsvMsg] = React.useState<string | null>(null);
+  const [csvErr, setCsvErr] = React.useState<string | null>(null);
+  const csvFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (!canCreate) return;
+    const list = csvTcsQuery.data ?? [];
+    if (role === "TC_MANAGER" && list.length === 1 && !bulkCsvTcId) {
+      setBulkCsvTcId(list[0]!.id);
+    }
+  }, [canCreate, role, csvTcsQuery.data, bulkCsvTcId]);
+
   const query = useQuery({
     queryKey: ["admin-standards", { search, category, status, page, limit }],
     queryFn: () => fetchJson<ListResponse>(buildUrl({ search, category, status, page, limit })),
@@ -186,6 +212,81 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
       setDeleteId(null);
     },
   });
+
+  const downloadCsvGet = React.useCallback(async (url: string) => {
+    const res = await fetch(url, { credentials: "include" });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      throw new Error(
+        json && typeof json === "object" && ("error" in json || "message" in json)
+          ? String((json as { message?: string; error?: string }).message ?? (json as { error?: string }).error)
+          : `Failed (${res.status})`,
+      );
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition");
+    let filename = "download.csv";
+    const m = cd?.match(/filename="([^"]+)"/);
+    if (m?.[1]) filename = m[1];
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(href);
+  }, []);
+
+  const runCsvTemplate = React.useCallback(async () => {
+    if (!bulkCsvTcId) return;
+    setCsvErr(null);
+    setCsvMsg(null);
+    setCsvBusy("template");
+    try {
+      await downloadCsvGet(`/api/admin/tcs/${encodeURIComponent(bulkCsvTcId)}/standards-csv/template`);
+    } catch (e) {
+      setCsvErr(e instanceof Error ? e.message : "Download failed");
+    } finally {
+      setCsvBusy(null);
+    }
+  }, [bulkCsvTcId, downloadCsvGet]);
+
+  const runCsvExport = React.useCallback(async () => {
+    if (!bulkCsvTcId) return;
+    setCsvErr(null);
+    setCsvMsg(null);
+    setCsvBusy("export");
+    try {
+      await downloadCsvGet(`/api/admin/tcs/${encodeURIComponent(bulkCsvTcId)}/standards-csv/export`);
+    } catch (e) {
+      setCsvErr(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setCsvBusy(null);
+    }
+  }, [bulkCsvTcId, downloadCsvGet]);
+
+  const runCsvImport = React.useCallback(
+    async (file: File) => {
+      if (!bulkCsvTcId) return;
+      setCsvErr(null);
+      setCsvMsg(null);
+      setCsvBusy("import");
+      try {
+        const text = await file.text();
+        const tc = (csvTcsQuery.data ?? []).find((t) => t.id === bulkCsvTcId);
+        sessionStorage.setItem(
+          STANDARDS_CSV_IMPORT_DRAFT_KEY,
+          JSON.stringify({ tcId: bulkCsvTcId, tcCode: tc?.code, csv: text }),
+        );
+        router.push(`/admin/standards/import-preview?tcId=${encodeURIComponent(bulkCsvTcId)}`);
+      } catch (e) {
+        setCsvErr(e instanceof Error ? e.message : "Could not read file");
+      } finally {
+        setCsvBusy(null);
+        if (csvFileInputRef.current) csvFileInputRef.current.value = "";
+      }
+    },
+    [bulkCsvTcId, csvTcsQuery.data, router],
+  );
 
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -286,6 +387,96 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
             <div className="flex items-center text-sm text-gray-600">{total} result(s)</div>
           </div>
         </section>
+
+        {canCreate ? (
+          <section className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="text-sm font-semibold text-slate-900">Bulk CSV for one technical committee</div>
+            <p className="mt-1 text-xs text-slate-600">
+              Choose a TC first. Template and import apply only to that TC (THC and TC are set automatically). Use export to download existing standards for the same TC.
+            </p>
+            <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-slate-600">
+              <li>
+                Import CSV opens a review page: edit rows, choose which rows to apply, then confirm. Download the template: the file starts with{" "}
+                <span className="font-mono text-[11px]">#</span> comment lines explaining categories, status, mark verified, and how to list multiple HS codes (
+                <span className="font-mono text-[11px]">|</span>, <span className="font-mono text-[11px]">;</span>, or comma).
+              </li>
+              <li>
+                Categories: <span className="font-mono text-[11px]">Products_Goods</span>, <span className="font-mono text-[11px]">Services</span>,{" "}
+                <span className="font-mono text-[11px]">Tests_Analysis_Sampling</span>, <span className="font-mono text-[11px]">Codes_Glossaries_Units</span>.
+              </li>
+              <li>
+                Status: <span className="font-mono text-[11px]">UNDER_DEVELOPMENT</span> or <span className="font-mono text-[11px]">APPROVED_PUBLISHED</span>. Mark verified:{" "}
+                <span className="font-mono text-[11px]">true</span>/<span className="font-mono text-[11px]">false</span> (HS codes must exist in the tariff table).
+              </li>
+            </ul>
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="min-w-[220px] flex-1">
+                <label className="text-xs font-semibold text-slate-600" htmlFor="bulk-csv-tc">
+                  Technical committee
+                </label>
+                <select
+                  id="bulk-csv-tc"
+                  value={bulkCsvTcId}
+                  onChange={(e) => {
+                    setBulkCsvTcId(e.target.value);
+                    setCsvErr(null);
+                    setCsvMsg(null);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Select TC…</option>
+                  {(csvTcsQuery.data ?? []).map((tc) => (
+                    <option key={tc.id} value={tc.id}>
+                      {tc.code} — {tc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!bulkCsvTcId || csvBusy !== null}
+                  onClick={() => void runCsvTemplate()}
+                  className="rounded-xl border border-slate-600 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  {csvBusy === "template" ? "…" : "Download template"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!bulkCsvTcId || csvBusy !== null}
+                  onClick={() => void runCsvExport()}
+                  className="rounded-xl border border-slate-600 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  {csvBusy === "export" ? "…" : "Export TC standards"}
+                </button>
+                <input
+                  ref={csvFileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void runCsvImport(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!bulkCsvTcId || csvBusy !== null}
+                  onClick={() => csvFileInputRef.current?.click()}
+                  className="rounded-xl border border-slate-700 bg-slate-700 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-600 disabled:opacity-50"
+                >
+                  {csvBusy === "import" ? "…" : "Import CSV"}
+                </button>
+              </div>
+            </div>
+            {csvErr ? (
+              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{csvErr}</div>
+            ) : null}
+            {csvMsg ? (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{csvMsg}</div>
+            ) : null}
+          </section>
+        ) : null}
 
         <section className="rounded-2xl border border-gray-200 bg-white">
           <div className="overflow-x-auto pb-2">
@@ -723,7 +914,6 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
                 type="button"
                 onClick={() => {
                   setCreateOpen(false);
-                  setCreatePromptOpen(false);
                   setCreateError(null);
                   setCreateSuccessMsg(null);
                   setCreateSaving(false);

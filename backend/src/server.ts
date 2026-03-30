@@ -18,6 +18,7 @@ import { createHealthController } from "./controllers/health.controller.js";
 import { createDashboardController } from "./controllers/dashboard.controller.js";
 import { createAdminUserController } from "./controllers/adminUser.controller.js";
 import { createTcManagementController } from "./controllers/tcManagement.controller.js";
+import { createTariffCatalogController } from "./controllers/tariffCatalog.controller.js";
 import { createMappingVerificationController } from "./controllers/mappingVerification.controller.js";
 import { createAdminChangeRequestController, createManagerChangeRequestController } from "./controllers/changeRequest.controller.js";
 import { createRequireAdmin } from "./middleware/adminAuth.middleware.js";
@@ -910,6 +911,7 @@ export function createApp(services: AppServices) {
 
   const thcManagerService = new THCManagerService({ prisma: services.prisma });
   adminRouter.use(createTcManagementController({ prisma: services.prisma, thcManagerService }));
+  adminRouter.use("/tariff-catalog", createTariffCatalogController({ prisma: services.prisma }));
 
   const mappingVerificationService = new MappingVerificationService({ prisma: services.prisma });
   const changeRequestService = new ChangeRequestService({ prisma: services.prisma });

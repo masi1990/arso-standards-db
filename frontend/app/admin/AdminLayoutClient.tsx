@@ -208,9 +208,14 @@ function AdminLayoutInner({
       label: "Standards",
       roles: ["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"] as AdminRole[],
     };
+    const tariffCatalog = {
+      href: "/admin/tariff-catalog",
+      label: "HS / Tariff",
+      roles: ["SUPER_ADMIN", "STANDARD_MANAGER"] as AdminRole[],
+    };
     const reports = { href: "/admin/reports", label: "Reports", roles: ["SUPER_ADMIN", "STANDARD_MANAGER"] as AdminRole[] };
 
-    return [...base, userMgmt, thcs, tcs, standards, verifications, reports]
+    return [...base, userMgmt, thcs, tcs, standards, tariffCatalog, verifications, reports]
       .filter((x) => x.roles.includes(role))
       .map((x) => ({ href: x.href, label: x.label }));
   }, [role]);
