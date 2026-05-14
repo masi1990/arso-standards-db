@@ -9,6 +9,7 @@
     "dev": "concurrently --shell powershell.exe -n backend,frontend -c blue,green \"npm run dev -w @arso/backend\" \"npm run dev -w @arso/frontend\"",
     "build": "npm run build -w @arso/backend && npm run build -w @arso/frontend",
     "start": "npm run start -w @arso/backend && npm run start -w @arso/frontend",
+    "ci:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/npm-ci-windows.ps1",
     "create:super-admin": "npm exec --workspace @arso/backend tsx ../prisma/create-super-admin.ts",
     "prisma:generate": "node --max-old-space-size=4096 node_modules/prisma/build/index.js generate --schema prisma/schema.prisma",
     "prisma:migrate": "node --max-old-space-size=4096 node_modules/prisma/build/index.js migrate dev --schema prisma/schema.prisma",

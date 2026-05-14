@@ -16,6 +16,10 @@ export type StandardCategory =
   | "Tests_Analysis_Sampling"
   | "Codes_Glossaries_Units";
 
+export type StandardStatus = "APPROVED_PUBLISHED" | "UNDER_DEVELOPMENT";
+
+export type MappingVerificationStatus = "IN_REVIEW" | "VERIFIED";
+
 export type THC = {
   id: string;
   code: string;
@@ -46,6 +50,8 @@ export type TariffLine = {
   headingDigits?: string | null;
   headingDisplayCode?: string | null;
   headingDescription?: string | null;
+  /** Same as `description` when returned from list APIs; prefer for line-specific copy. */
+  lineDescription?: string | null;
   description?: string | null;
   baseRate?: string | number | null;
   yearlyRates?: unknown;
@@ -71,6 +77,7 @@ export type Standard = {
   titleAr?: string | null;
   titlePt?: string | null;
   category: StandardCategory;
+  status: StandardStatus;
   year: number;
   version?: string | null;
   supersededById?: string | null;
@@ -81,11 +88,267 @@ export type Standard = {
 
 export type PopularSearch = { term: string; count: number };
 
+/** GET /api/public/analytics — anonymous aggregate catalogue metrics (shape mirrors backend DTO). */
+export type PublicAnalyticsThcRow = {
+  id: string;
+  code: string;
+  name: string;
+  color: string | null;
+  description: string | null;
+  tcCode: string | null;
+  tcName: string | null;
+  standardCount: number;
+};
+
+export type PublicAnalyticsTcTopRow = {
+  id: string;
+  code: string;
+  name: string;
+  thcCode: string;
+  thcName: string;
+  thcColor: string | null;
+  standardCount: number;
+};
+
+/** Per technical committee: product (goods) standards with vs without active HS mapping. */
+export type PublicAnalyticsProductStandardsByTc = {
+  id: string;
+  code: string;
+  name: string;
+  thcCode: string;
+  thcName: string;
+  withHs: number;
+  withoutHs: number;
+  total: number;
+};
+
+export type PublicAnalyticsProductStandardsByTcCategory = {
+  id: string;
+  code: string;
+  name: string;
+  thcCode: string;
+  thcName: string;
+  category: StandardCategory;
+  withHs: number;
+  withoutHs: number;
+  total: number;
+};
+
+/** Product (goods) standards and their tariff linkage — from GET /api/public/analytics. */
+export type PublicAnalyticsProductStandards = {
+  total: number;
+  published: number;
+  publishedWithActiveHsMapping: number;
+  /** Added in API v3; derive as published − withMapping when absent. */
+  publishedWithoutActiveHsMapping?: number;
+  publishedCoveragePercent: number | null;
+  underDevelopment?: number;
+  underDevelopmentWithActiveHsMapping?: number;
+  underDevelopmentWithoutActiveHsMapping?: number;
+  underDevelopmentCoveragePercent?: number | null;
+  activeMappingRowCount: number;
+  distinctHsCodes: number;
+  /** Present when the backend exposes per-TC product standard HS breakdown (public analytics v4). */
+  byTechnicalCommittee?: PublicAnalyticsProductStandardsByTc[];
+  byTechnicalCommitteeByStatusAndCategory?: {
+    approvedPublished: PublicAnalyticsProductStandardsByTcCategory[];
+    underDevelopment: PublicAnalyticsProductStandardsByTcCategory[];
+  };
+  /** Top HS codes by active mapping row count (product standards), per status — public analytics v7+. */
+  hsCodeTop?: {
+    approvedPublished: Array<{ hsCode: string; linkCount: number }>;
+    underDevelopment: Array<{ hsCode: string; linkCount: number }>;
+  };
+  /** Approved product standards: publication year vs HS mapping coverage — v7+. */
+  mappingTrendApprovedProductGoods?: Array<{
+    year: number;
+    total: number;
+    withHsMapping: number;
+    coveragePercent: number | null;
+  }>;
+  /** Under-development product standards with no HS mapping, by record age — v7+. */
+  underDevelopmentNoMappingAgeBuckets?: {
+    zeroToSixMonths: number;
+    sixToTwelveMonths: number;
+    twelveMonthsPlus: number;
+  };
+};
+
+/** Per-row breakdown for SHS (THC) or ARSO TC matrices. */
+export type PublicAnalyticsMatrixThcRow = {
+  id: string;
+  code: string;
+  name: string;
+  byCategory: Record<StandardCategory, number>;
+  total: number;
+};
+
+export type PublicAnalyticsMatrixTcRow = {
+  id: string;
+  code: string;
+  name: string;
+  thcCode: string;
+  thcName: string;
+  byCategory: Record<StandardCategory, number>;
+  total: number;
+};
+
+export type PublicAnalyticsCommitteeMatrices = {
+  approvedPublished: {
+    byThc: PublicAnalyticsMatrixThcRow[];
+    byTc: PublicAnalyticsMatrixTcRow[];
+  };
+  underDevelopment: {
+    byThc: PublicAnalyticsMatrixThcRow[];
+    byTc: PublicAnalyticsMatrixTcRow[];
+  };
+};
+
+export type PublicAnalyticsResponse = {
+  generatedAt: string;
+  standards: {
+    total: number;
+    published: number;
+    byCategory: Record<StandardCategory, number>;
+    byStatus: Record<StandardStatus, number>;
+    byYear: Array<{ year: number; count: number }>;
+    byYearByCategory?: Array<{
+      year: number;
+      byCategory: Record<StandardCategory, number>;
+      count: number;
+    }>;
+    byYearByCategoryByStatus?: {
+      approvedPublished: Array<{
+        year: number;
+        byCategory: Record<StandardCategory, number>;
+        count: number;
+      }>;
+      underDevelopment: Array<{
+        year: number;
+        byCategory: Record<StandardCategory, number>;
+        count: number;
+      }>;
+    };
+    supersededCount: number;
+    currentLineCount: number;
+  };
+  committees: {
+    thcCount: number;
+    tcCount: number;
+    thcs: PublicAnalyticsThcRow[];
+    tcTop: PublicAnalyticsTcTopRow[];
+    /** Present when the backend exposes public analytics v3 matrices. */
+    committeeMatrices?: PublicAnalyticsCommitteeMatrices;
+  };
+  tariff: {
+    linesTotal: number;
+    linesActive: number;
+    linesInactive: number;
+    headingCount: number;
+    changeLogCount: number;
+  };
+  mappings: {
+    activeMappingsCount: number;
+    distinctHsCodesWithActiveMapping: number;
+    standardsWithActiveMapping: number;
+    publishedStandardsWithActiveMapping: number;
+    primaryAmongActiveCount: number;
+    standardsVerifiedCount: number;
+    standardsNotVerifiedCount: number;
+    coverage: {
+      denominator: "all" | "published";
+      denominatorTotal: number;
+      numerator: number;
+      percent: number | null;
+    };
+    /** Count of standards (per category) that have at least one active HS mapping. */
+    standardsWithActiveMappingByCategory: Record<StandardCategory, number>;
+    /** Product / goods standards only — counts and HS linkage depth. */
+    productStandards: PublicAnalyticsProductStandards;
+    verificationByStatus?: Record<MappingVerificationStatus, number>;
+  };
+  popularSearches?: PopularSearch[];
+  options: {
+    denominator: "all" | "published";
+    includePopularSearches: boolean;
+    includeMappingVerification: boolean;
+  };
+};
+
+export async function fetchPublicAnalytics(): Promise<PublicAnalyticsResponse> {
+  return apiGet<PublicAnalyticsResponse>("/public/analytics", { _skipAuthRefresh: true });
+}
+
+export type HsCoverageRow = {
+  total: number;
+  mapped: number;
+  unmapped: number;
+  mappedRate: number;
+};
+
+export type PublicHsMappingAnalyticsResponse = {
+  generatedAt: string;
+  metrics: {
+    approved: HsCoverageRow;
+    development: HsCoverageRow;
+    combined: HsCoverageRow;
+    totalTariffLines: number;
+    totalTariffHeadings: number;
+    distinctCoveredTariffLines: {
+      approved: number;
+      development: number;
+      combined: number;
+    };
+    distinctCoveredTariffHeadings: {
+      approved: number;
+      development: number;
+      combined: number;
+    };
+    coverageRate: {
+      approved: number;
+      development: number;
+      combined: number;
+    };
+    pipelineRatio: number | null;
+    mappingSuccessGap: number;
+    densityIndex: number;
+    uncoveredTariffLinesCount: number;
+    standardsCompletenessPercent: number;
+  };
+  gaps: {
+    approvedMissingHs: Array<{
+      id: string;
+      arsNumber: string;
+      titleEn: string;
+      status: StandardStatus;
+      createdAt: string;
+    }>;
+    developmentMissingHs: Array<{
+      id: string;
+      arsNumber: string;
+      titleEn: string;
+      status: StandardStatus;
+      createdAt: string;
+    }>;
+    uncoveredTariffLinesTop20: Array<{
+      hsCode: string;
+      description: string | null;
+    }>;
+  };
+};
+
+export async function fetchPublicHsMappingAnalytics(): Promise<PublicHsMappingAnalyticsResponse> {
+  return apiGet<PublicHsMappingAnalyticsResponse>("/public/analytics/hs-mapping", {
+    _skipAuthRefresh: true,
+  });
+}
+
 export type DashboardResponse = {
   filters: {
     thc: string[];
     tcId?: string[];
     categories: string[];
+    statuses?: StandardStatus[];
     search: string | null;
     hsHeading: string[];
   };
@@ -93,6 +356,32 @@ export type DashboardResponse = {
   tcs?: TechnicalCommittee[];
   standards: Standard[];
   popularSearches: PopularSearch[];
+};
+
+/** Full tariff schedule row (public dashboard tariff catalog browse). */
+export type TariffCatalogLineItem = {
+  hsCode: string;
+  heading?: string | null;
+  headingDigits?: string | null;
+  headingRef?: { digits: string; displayCode: string; description: string | null } | null;
+  headingDescription?: string | null;
+  lineDescription?: string | null;
+  description?: string | null;
+  baseRate?: string | null;
+  yearlyRates?: unknown;
+  unit?: string | null;
+  effectiveFrom?: string | null;
+  isActive: boolean;
+  activeMappingCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type TariffCatalogLinesResponse = {
+  total: number;
+  page: number;
+  limit: number;
+  items: TariffCatalogLineItem[];
 };
 
 export type TechnicalStructureResponse = {
@@ -192,6 +481,10 @@ export function clearAuthState() {
 
 declare module "axios" {
   // Track retry and refresh behavior on a per-request basis.
+  export interface AxiosRequestConfig {
+    _retryCount?: number;
+    _skipAuthRefresh?: boolean;
+  }
   export interface InternalAxiosRequestConfig {
     _retryCount?: number;
     _skipAuthRefresh?: boolean;

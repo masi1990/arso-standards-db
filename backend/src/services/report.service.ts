@@ -12,8 +12,6 @@ import {
   type PDFImage,
   type PDFPage,
 } from "pdf-lib";
-import type { RedisClientType } from "redis";
-
 Chart.register(...registerables);
 
 export type GenerateReportParams = {
@@ -39,7 +37,6 @@ export type GenerateReportResult = {
 
 type ServiceDeps = {
   prisma: PrismaClient;
-  redis?: RedisClientType;
   s3?: S3Client;
 };
 
@@ -102,12 +99,10 @@ function yearlyRatesAsPoints(yearlyRates: unknown): Array<{ year: number; rate: 
 
 export class ReportService {
   private prisma: PrismaClient;
-  private redis?: RedisClientType;
   private s3: S3Client;
 
   constructor(deps: ServiceDeps) {
     this.prisma = deps.prisma;
-    this.redis = deps.redis;
     this.s3 =
       deps.s3 ??
       new S3Client({

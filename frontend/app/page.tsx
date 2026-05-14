@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { PublicAnalytics } from "@/components/landing/PublicAnalytics";
 
 type FormState = {
   name: string;
@@ -65,36 +66,6 @@ function useInView<T extends HTMLElement>(opts?: { rootMargin?: string; threshol
   }, [opts?.rootMargin, opts?.threshold, reduced]);
 
   return { ref, inView };
-}
-
-function Section({
-  eyebrow,
-  title,
-  desc,
-  children,
-}: {
-  eyebrow?: string;
-  title: string;
-  desc?: string;
-  children: React.ReactNode;
-}) {
-  const { ref, inView } = useInView<HTMLDivElement>({ rootMargin: "0px 0px -12% 0px" });
-  return (
-    <section
-      ref={ref}
-      className={cn(
-        "rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 shadow-sm",
-        "transition-all duration-700 ease-out",
-        inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3",
-      )}
-      aria-label={title}
-    >
-      {eyebrow ? <div className="text-xs font-semibold tracking-wide text-gray-500">{eyebrow}</div> : null}
-      <h2 className="mt-2 text-xl font-semibold text-gray-900">{title}</h2>
-      {desc ? <p className="mt-2 text-sm leading-relaxed text-gray-600">{desc}</p> : null}
-      <div className="mt-5">{children}</div>
-    </section>
-  );
 }
 
 function TokenRequestForm() {
@@ -183,12 +154,28 @@ function TokenRequestForm() {
             <div className="text-xs font-semibold tracking-wide text-gray-500">Request access</div>
           <h3 className="mt-2 text-lg font-semibold text-gray-900">Get a secure session token</h3>
           <p className="mt-1 text-sm text-gray-600">
-            Use your token to search standards and generate reports. We’ll email you a secure link valid for 72 hours.
+            Submit the form with a valid email address. When email delivery is enabled on the server, we send a
+            one-time <span className="font-medium text-gray-800">magic link</span> to that inbox. Opening the link in your
+            browser establishes your session so you can search standards and build reports. The link is valid for{" "}
+            <span className="font-medium text-gray-800">72 hours</span> from issuance.
           </p>
         </div>
         <div className="text-[11px] text-gray-500">
           Protected access • Session refresh
         </div>
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-sm text-gray-700">
+        <div className="text-xs font-semibold uppercase tracking-wide text-gray-600">After you request access</div>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed">
+          <li>Watch your inbox (and spam or junk folders) for an email from this portal.</li>
+          <li>
+            Use the magic link <span className="font-medium text-gray-900">once</span> — it confirms your device and
+            starts the session.
+          </li>
+          <li>If nothing arrives within a few minutes, wait briefly, then submit again with the same details.</li>
+          <li>Do not forward the link; treat it like a password reset link.</li>
+        </ul>
       </div>
 
       {serverError ? (
@@ -209,7 +196,9 @@ function TokenRequestForm() {
         >
           <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Success</div>
           <div className="mt-1">
-            Request submitted. If configured, you’ll receive a magic link shortly.
+            Request submitted. If outbound email is configured on the server, you should receive a magic link shortly. Open
+            it from the same device you plan to use for browsing; the session stays active for up to 72 hours from that
+            link.
           </div>
         </div>
       ) : null}
@@ -399,8 +388,9 @@ function LandingPageInner() {
             </div>
             <nav className="flex items-center gap-2 sm:gap-3" aria-label="Primary">
               {[
-                ["How it works", "#how"],
-                ["Request access", "#request"],
+                ["Catalogue insights", "#public-insights"],
+                ["How it works", "#how-it-works"],
+                ["Request access", "#public-request-access"],
               ].map(([label, href]) => (
                 <a
                   key={href}
@@ -410,6 +400,18 @@ function LandingPageInner() {
                   {label}
                 </a>
               ))}
+              <a
+                href="/dashboard"
+                className={cn(
+                  "rounded-xl px-3 py-2 text-[11px] font-semibold sm:text-xs",
+                  "border border-teal-200 bg-teal-50 text-teal-800",
+                  "hover:bg-teal-100 hover:border-teal-300",
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-300",
+                )}
+                aria-label="Open dashboard"
+              >
+                Open dashboard
+              </a>
               <a
                 href="/admin/login"
                 className="ml-2 rounded-2xl border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50 hover:border-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 shadow-sm"
@@ -426,11 +428,12 @@ function LandingPageInner() {
           </div>
         </header>
 
-        <section className="relative mx-auto w-full max-w-7xl px-4 pb-10 pt-20 sm:pt-24">
+        <section className="relative w-full space-y-6 px-2 pb-10 pt-12 sm:pt-16 md:px-4">
+          <PublicAnalytics />
           <div
             ref={hero.ref}
             className={cn(
-              "grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start",
+              "mx-auto grid max-w-7xl grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start",
               "transition-all duration-700 ease-out",
               hero.inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3",
             )}
@@ -441,11 +444,9 @@ function LandingPageInner() {
                 Jer intelligence
               </div>
 
-              <h1 className="mt-4 text-3xl font-semibold leading-tight text-gray-900 sm:text-4xl">
-              African Standards Mapping to the East Africa Community (EAC) Schedule tariff lines submitted to the African Continental Free Trade Area (AfCFTA)
-              </h1>
               <p className="mt-4 text-sm leading-relaxed text-gray-600">
-              A MODERN PORTAL THAT MAPS AFRICAN ARS STANDARDS TO EAC PROVISIONAL SCHEDULE OF TARIFF CONCESSIONS FOR THE AFRICAN CONTINENTAL FREE TRADE AREA (AFCFTA): CATEGORY A PRODUCTS.
+                A modern portal that maps African ARS standards to the EAC provisional schedule of tariff concessions for the
+                African Continental Free Trade Area (AfCFTA): Category A products.
               </p>
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -462,14 +463,14 @@ function LandingPageInner() {
                   Open dashboard
                 </a>
                 <a
-                  href="#request"
+                  href="#public-request-access"
                   className={cn(
                     "inline-flex items-center justify-center rounded-2xl px-4 py-3 text-sm font-semibold",
                     "border border-gray-200 bg-white text-gray-800",
                     "hover:bg-gray-50 hover:border-gray-300",
                     "focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
                   )}
-                  aria-label="Request access token"
+                  aria-label="Request access"
                 >
                   Request access
                 </a>
@@ -485,30 +486,6 @@ function LandingPageInner() {
       </div>
 
       <div className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-14">
-        <div id="how" />
-        <Section
-          eyebrow="How it works"
-          title="From selection to report in four steps"
-          desc="AFRICAN ORGANISATION FOR STANDARDISATION (ARSO) STANDARDS AND EAC TARIFF MAPPING PORTAL"
-        >
-          <ol className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            {[
-              { n: "1", t: "Request access", d: "Get a session token via email to access the dashboard." },
-              { n: "2", t: "Search & filter", d: "Use search, categories, and SHS filters to narrow results." },
-              { n: "3", t: "Select standards", d: "Pick the relevant standards and inspect tariff mappings." },
-              { n: "4", t: "Generate report", d: "Create a report and download." },
-            ].map((s) => (
-              <li key={s.n} className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
-                <div className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 text-sm font-extrabold text-slate-700">
-                  {s.n}
-                </div>
-                <div className="mt-3 text-sm font-semibold text-gray-900">{s.t}</div>
-                <p className="mt-2 text-sm leading-relaxed text-gray-600">{s.d}</p>
-              </li>
-            ))}
-          </ol>
-        </Section>
-
         <footer className="rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 shadow-sm" aria-label="Footer">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             <div>

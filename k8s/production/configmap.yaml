@@ -28,8 +28,6 @@ data:
   RATE_LIMIT_AUTH_WINDOW_SECONDS: "60"
   RATE_LIMIT_AUTH_MAX_REQUESTS: "20"
 
-  # Redis
-  REDIS_URL: "redis://arso-redis:6379"
   RATE_LIMIT_PREFIX: "arso"
   RATE_LIMIT_TRUSTED_IPS: "" # comma-separated, optional
 

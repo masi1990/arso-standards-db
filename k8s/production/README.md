@@ -7,7 +7,6 @@ kubectl apply -f k8s/production/namespace.yaml
 kubectl apply -n arso-prod -f k8s/production/configmap.yaml
 kubectl apply -n arso-prod -f k8s/production/secrets.yaml
 kubectl apply -n arso-prod -f k8s/production/postgres.yaml
-kubectl apply -n arso-prod -f k8s/production/redis.yaml
 kubectl apply -n arso-prod -f k8s/production/backend.yaml
 kubectl apply -n arso-prod -f k8s/production/frontend.yaml
 kubectl apply -n arso-prod -f k8s/production/network-policies.yaml

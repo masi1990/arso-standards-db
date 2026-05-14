@@ -74,6 +74,38 @@ async function computeVerificationProgress(prisma: PrismaClient, thcId: string) 
   };
 }
 
+/**
+ * Per-THC breakdown: standards linked to a `TechnicalCommittee` under the same SHS vs the rest
+ * (no TC, or TC not under this SHS). Matches how TC list `_count.standards` rolls up when data is consistent.
+ */
+async function standardTcAssignmentCountsByThc(
+  prisma: PrismaClient,
+  thcIds: string[],
+): Promise<Map<string, { standardCountUnderTcs: number; standardCountNotUnderTcs: number }>> {
+  const map = new Map<string, { standardCountUnderTcs: number; standardCountNotUnderTcs: number }>();
+  for (const id of thcIds) {
+    map.set(id, { standardCountUnderTcs: 0, standardCountNotUnderTcs: 0 });
+  }
+  if (thcIds.length === 0) return map;
+
+  const rows = await prisma.$queryRaw<Array<{ thcId: string; underTc: number; notUnderTc: number }>>(
+    Prisma.sql`
+      SELECT s."thcId",
+        COUNT(*) FILTER (WHERE tc."id" IS NOT NULL AND tc."thcId" = s."thcId")::int AS "underTc",
+        COUNT(*) FILTER (WHERE tc."id" IS NULL OR tc."thcId" IS DISTINCT FROM s."thcId")::int AS "notUnderTc"
+      FROM "Standard" s
+      LEFT JOIN "TechnicalCommittee" tc ON tc."id" = s."tcId"
+      WHERE s."thcId" IN (${Prisma.join(thcIds)})
+      GROUP BY s."thcId"
+    `,
+  );
+
+  for (const r of rows) {
+    map.set(r.thcId, { standardCountUnderTcs: r.underTc, standardCountNotUnderTcs: r.notUnderTc });
+  }
+  return map;
+}
+
 function getCurrentAdmin(req: Request): { id: string; role: AdminRole } {
   const admin = (req as any).admin as { id?: string; role?: AdminRole } | undefined;
   if (!admin?.id || !admin?.role) throw new TcManagementControllerError(401, "Admin not authenticated", "ADMIN_AUTH_REQUIRED");
@@ -162,6 +194,13 @@ type StandardCreateTxInput = {
   hsMappings: Array<{ hsCode: string; isPrimary: boolean }>;
   requestedIsVerified: boolean;
 };
+
+function generateDraftArsNumber(year: number): string {
+  const safeYear = Number.isFinite(year) ? Math.trunc(year) : new Date().getUTCFullYear();
+  const ts = Date.now().toString(36).toUpperCase();
+  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return `UNDER-DEVELOPMENT-${safeYear}-${ts}-${rand}`;
+}
 
 async function standardCreateTransaction(tx: Prisma.TransactionClient, admin: { id: string }, input: StandardCreateTxInput) {
   const verificationStatusVerified: VerificationStatus = "VERIFIED";
@@ -416,6 +455,9 @@ function buildStandardsCsvInstructionBlock(): string {
     "#",
     "# Status (optional; default UNDER_DEVELOPMENT):",
     "#   UNDER_DEVELOPMENT | APPROVED_PUBLISHED",
+    "# ARS number:",
+    "#   Required for APPROVED_PUBLISHED.",
+    "#   Optional for UNDER_DEVELOPMENT (system auto-generates an under-development ARS if empty).",
     "#",
     "# Mark verified (optional; true/false/yes/no):",
     "#   Only meaningful when HS codes are listed. HS codes must exist as active lines in the tariff table.",
@@ -513,7 +555,6 @@ function validateCsvRowFields(get: (name: CsvFieldKey) => string): { errors: str
   }
 
   const errors: string[] = [];
-  if (!arsNumber) errors.push(`Missing "${CSV_HEADER_LABEL.arsNumber}"`);
   if (!titleEn) errors.push(`Missing "${CSV_HEADER_LABEL.titleEn}"`);
 
   const category = get("category");
@@ -534,6 +575,8 @@ function validateCsvRowFields(get: (name: CsvFieldKey) => string): { errors: str
   if (status !== "APPROVED_PUBLISHED" && status !== "UNDER_DEVELOPMENT") {
     errors.push(`Invalid "${CSV_HEADER_LABEL.status}" — use UNDER_DEVELOPMENT or APPROVED_PUBLISHED`);
   }
+  const normalizedArsNumber = arsNumber || (status === "UNDER_DEVELOPMENT" ? generateDraftArsNumber(year) : "");
+  if (!normalizedArsNumber) errors.push(`Missing "${CSV_HEADER_LABEL.arsNumber}"`);
 
   const mvRaw = get("markVerified");
   if (mvRaw && parseOptionalBoolean(mvRaw) === undefined) {
@@ -581,7 +624,7 @@ function validateCsvRowFields(get: (name: CsvFieldKey) => string): { errors: str
   return {
     errors: [],
     input: {
-      arsNumber,
+      arsNumber: normalizedArsNumber,
       titleEn,
       titleFr: get("titleFr") || null,
       titleAr: get("titleAr") || null,
@@ -660,6 +703,11 @@ export function createTcManagementController(deps: ControllerDeps): Router {
           },
         });
 
+        const assignmentByThc = await standardTcAssignmentCountsByThc(
+          deps.prisma,
+          thcs.map((t) => t.id),
+        );
+
         // verificationProgress uses Standard.isVerified.
         const progressByThc = new Map<string, Awaited<ReturnType<typeof computeVerificationProgress>>>();
         await Promise.all(
@@ -675,6 +723,7 @@ export function createTcManagementController(deps: ControllerDeps): Router {
 
         const result = thcs.map((t) => {
           const verificationProgress = progressByThc.get(t.id)!;
+          const assign = assignmentByThc.get(t.id)!;
           return {
             id: t.id,
             code: t.code,
@@ -685,6 +734,8 @@ export function createTcManagementController(deps: ControllerDeps): Router {
             tcName: t.tcName ?? null,
             tcCount: t._count.technicalCommittees,
             standardCount: t._count.standards,
+            standardCountUnderTcs: assign.standardCountUnderTcs,
+            standardCountNotUnderTcs: assign.standardCountNotUnderTcs,
             verificationProgress,
           };
         });
@@ -754,6 +805,8 @@ export function createTcManagementController(deps: ControllerDeps): Router {
             ? { verifiedStandards: 0, totalStandards: t._count.standards, percent: 0 }
             : await computeVerificationProgress(deps.prisma, t.id);
 
+        const assign = (await standardTcAssignmentCountsByThc(deps.prisma, [t.id])).get(t.id)!;
+
         return res.json({
           id: t.id,
           code: t.code,
@@ -764,6 +817,8 @@ export function createTcManagementController(deps: ControllerDeps): Router {
           tcName: t.tcName ?? null,
           tcCount: t._count.technicalCommittees,
           standardCount: t._count.standards,
+          standardCountUnderTcs: assign.standardCountUnderTcs,
+          standardCountNotUnderTcs: assign.standardCountNotUnderTcs,
           verificationProgress,
         });
       } catch (e) {
@@ -895,7 +950,11 @@ export function createTcManagementController(deps: ControllerDeps): Router {
         const admin = getCurrentAdmin(req);
         const managedTcIds = await managedTcIdsForAdmin(deps.prisma, admin.id, admin.role);
 
-        if (!arsNumber) throw new TcManagementControllerError(400, "Missing arsNumber", "STANDARD_ARS_MISSING");
+        const normalizedArsNumber = arsNumber || (status === "UNDER_DEVELOPMENT" ? generateDraftArsNumber(year) : "");
+
+        if (!normalizedArsNumber) {
+          throw new TcManagementControllerError(400, "Missing arsNumber", "STANDARD_ARS_MISSING");
+        }
         if (!titleEn) throw new TcManagementControllerError(400, "Missing titleEn", "STANDARD_TITLE_MISSING");
         if (!category) throw new TcManagementControllerError(400, "Missing category", "STANDARD_CATEGORY_MISSING");
         if (status !== "APPROVED_PUBLISHED" && status !== "UNDER_DEVELOPMENT") {
@@ -922,7 +981,7 @@ export function createTcManagementController(deps: ControllerDeps): Router {
 
         const created = await deps.prisma.$transaction(async (tx) => {
           return standardCreateTransaction(tx, admin, {
-            arsNumber,
+            arsNumber: normalizedArsNumber,
             titleEn,
             titleFr: null,
             titleAr: null,
@@ -991,6 +1050,8 @@ export function createTcManagementController(deps: ControllerDeps): Router {
           status?: string;
           page?: string;
           limit?: string;
+          /** When true: only `Products_Goods` standards with no active HS mapping (`validTo` is null on none). */
+          productNoActiveHsMapping?: string;
         }
       >,
       res,
@@ -1004,18 +1065,32 @@ export function createTcManagementController(deps: ControllerDeps): Router {
         const status = req.query.status ? asString(req.query.status) : "";
         const page = Math.max(1, Number(req.query.page ?? 1) || 1);
         const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25) || 25));
+        const productNoActiveHsMapping = parseOptionalBoolean(req.query.productNoActiveHsMapping) === true;
 
-        const where: any = {};
-        if (thcId) where.thcId = thcId;
-        if (tcId) where.tcId = tcId;
-        if (category) where.category = category as any;
-        if (status) where.status = status as any;
-        if (search) {
-          where.OR = [
-            { arsNumber: { contains: search, mode: "insensitive" } },
-            { titleEn: { contains: search, mode: "insensitive" } },
-          ];
+        const and: Prisma.StandardWhereInput[] = [];
+        if (thcId) and.push({ thcId });
+        if (tcId) and.push({ tcId });
+        if (productNoActiveHsMapping) {
+          and.push({ category: "Products_Goods" });
+          and.push({
+            hsMappings: {
+              none: { validTo: null },
+            },
+          });
+        } else if (category) {
+          and.push({ category: category as Prisma.EnumStandardCategoryFilter });
         }
+        if (status) and.push({ status: status as Prisma.EnumStandardStatusFilter });
+        if (search) {
+          and.push({
+            OR: [
+              { arsNumber: { contains: search, mode: "insensitive" } },
+              { titleEn: { contains: search, mode: "insensitive" } },
+            ],
+          });
+        }
+
+        const where: Prisma.StandardWhereInput = and.length > 0 ? { AND: and } : {};
 
         const [total, items] = await Promise.all([
           deps.prisma.standard.count({ where }),

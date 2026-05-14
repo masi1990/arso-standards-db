@@ -4,7 +4,7 @@ FROM node:20-alpine AS base
 WORKDIR /app
 
 # ----------------------------
-# Dev stage (for docker-compose profile: dev)
+# Dev stage (docker-compose profile: dev)
 # ----------------------------
 FROM node:20-alpine AS dev
 WORKDIR /app
@@ -20,37 +20,42 @@ EXPOSE 8300
 CMD ["npm", "run", "dev"]
 
 # ----------------------------
-# Build stage
+# Build stage — must match a full Next.js tree (app, components, lib, config).
 # ----------------------------
 FROM node:20-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY package.json /app/package.json
+COPY package.json package-lock.json /app/
 COPY frontend/package.json /app/frontend/package.json
+COPY backend/package.json /app/backend/package.json
 
-RUN npm install -w frontend
+RUN npm ci -w @arso/frontend
 
-COPY frontend/next-env.d.ts /app/frontend/next-env.d.ts
-COPY frontend/next.config.mjs /app/frontend/next.config.mjs
-COPY frontend/tsconfig.json /app/frontend/tsconfig.json
-COPY frontend/app /app/frontend/app
+# Source (see repo root `.dockerignore` to omit node_modules / .next / .env).
+COPY frontend /app/frontend
 
 WORKDIR /app/frontend
+
+# Backend base URL for rewrites + CSP at build time (must be reachable from this Next server).
+ARG NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+
 RUN npm run build
 
 # ----------------------------
-# Runner stage (small prod image)
+# Runner stage
 # ----------------------------
 FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY package.json /app/package.json
+COPY package.json package-lock.json /app/
 COPY frontend/package.json /app/frontend/package.json
+COPY backend/package.json /app/backend/package.json
 
-RUN npm install -w frontend --omit=dev
+RUN npm ci -w @arso/frontend --omit=dev
 
 COPY --from=build /app/frontend/.next /app/frontend/.next
 COPY --from=build /app/frontend/public /app/frontend/public
@@ -58,4 +63,3 @@ COPY --from=build /app/frontend/public /app/frontend/public
 WORKDIR /app/frontend
 EXPOSE 8300
 CMD ["npm", "run", "start"]
-

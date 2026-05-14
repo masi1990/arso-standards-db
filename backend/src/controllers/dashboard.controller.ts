@@ -1,18 +1,22 @@
 import type { Request, Response } from "express";
-import type { Prisma, PrismaClient, StandardCategory } from "@prisma/client";
-import { type createClient } from "redis";
+import type { Prisma, PrismaClient, StandardCategory, StandardStatus } from "@prisma/client";
+
+import type { MemoryKv } from "../lib/memoryKv.js";
 
 type ControllerDeps = {
   prisma: PrismaClient;
-  redis: ReturnType<typeof createClient>;
+  kv: MemoryKv;
 };
 
 type DashboardQuery = {
   thc?: string | string[];
   tcId?: string | string[];
   category?: string | string[];
+  status?: string | string[];
   search?: string;
   hsHeading?: string | string[];
+  /** When `1` / `true`, skip reading the KV response cache (still writes after compute). */
+  _refresh?: string;
 };
 
 type PopularSearch = { term: string; count: number };
@@ -51,6 +55,15 @@ function isStandardCategory(v: string): v is StandardCategory {
     v === "Tests_Analysis_Sampling" ||
     v === "Codes_Glossaries_Units"
   );
+}
+
+function isStandardStatus(v: string): v is StandardStatus {
+  return v === "APPROVED_PUBLISHED" || v === "UNDER_DEVELOPMENT";
+}
+
+function parseRefreshBypass(v: unknown): boolean {
+  const s = String(v ?? "").trim().toLowerCase();
+  return s === "1" || s === "true" || s === "yes";
 }
 
 function getClientIp(req: Request): string | undefined {
@@ -93,17 +106,11 @@ function toYearlyRatesArray(yearlyRates: unknown): Array<{ year: number; rate: u
 }
 
 export function createDashboardController(deps: ControllerDeps) {
-  const { prisma, redis } = deps;
+  const { prisma, kv } = deps;
 
   async function readPopularSearchesRaw(): Promise<Array<{ value: string; score: number }>> {
     try {
-      // redis@5 exposes zRangeWithScores, but older clients/environments may not.
-      const withScores = (redis as unknown as { zRangeWithScores?: (...args: any[]) => Promise<Array<{ value: string; score: number }>> })
-        .zRangeWithScores;
-      if (typeof withScores === "function") {
-        return await withScores.call(redis, "search:popular", 0, 9, { REV: true });
-      }
-      return [];
+      return await kv.zRangeWithScores("search:popular", 0, 9, { REV: true });
     } catch {
       return [];
     }
@@ -119,29 +126,36 @@ export function createDashboardController(deps: ControllerDeps) {
       const tcId = asStringArray(query.tcId);
       const categoryRaw = asStringArray(query.category);
       const categories = categoryRaw.length ? categoryRaw : [];
+      const statusRaw = asStringArray(query.status);
+      const statuses = statusRaw.length ? statusRaw : [];
       const search = asOptionalString(query.search);
       const hsHeading = asStringArray(query.hsHeading);
+      const bypassResponseCache = parseRefreshBypass(query._refresh);
 
       if (categories.some((c) => !isStandardCategory(c))) {
         throw new ControllerError(400, "Invalid category filter", "CATEGORY_INVALID", { categories });
       }
+      if (statuses.some((s) => !isStandardStatus(s))) {
+        throw new ControllerError(400, "Invalid status filter", "STATUS_INVALID", { statuses });
+      }
 
       // Cache key
-      const cacheKey = `dash:v2:${stableJson({
+      const cacheKey = `dash:v3:${stableJson({
         thc,
         tcId,
         categories,
+        statuses,
         search,
         hsHeading,
       })}`;
 
-      const cached = await redis.get(cacheKey).catch(() => null);
+      const cached = bypassResponseCache ? null : await kv.get(cacheKey).catch(() => null);
       if (cached) {
         res.setHeader("X-Cache", "HIT");
         return res.json(JSON.parse(cached));
       }
 
-      const where = buildFilters({ thc, tcId, categories, search, hsHeading });
+      const where = buildFilters({ thc, tcId, categories, statuses, search, hsHeading });
 
       // Parallel queries
       const thcsPromise = prisma.tHC.findMany({
@@ -153,10 +167,18 @@ export function createDashboardController(deps: ControllerDeps) {
         },
       });
 
+      const dashboardTake = (() => {
+        const raw = process.env.DASHBOARD_PAGE_SIZE;
+        if (raw == null || String(raw).trim() === "") return undefined;
+        const n = Math.floor(Number(raw));
+        if (!Number.isFinite(n) || n <= 0) return undefined;
+        return n;
+      })();
+
       const standardsPromise = prisma.standard.findMany({
         where,
         orderBy: [{ year: "desc" }, { arsNumber: "asc" }],
-        take: Number(process.env.DASHBOARD_PAGE_SIZE ?? 200),
+        ...(dashboardTake != null ? { take: dashboardTake } : {}),
         include: {
           thc: true,
           tc: true,
@@ -218,7 +240,7 @@ export function createDashboardController(deps: ControllerDeps) {
       );
 
       const payload = {
-        filters: { thc, categories, search: search ?? null, hsHeading },
+        filters: { thc, tcId, categories, statuses, search: search ?? null, hsHeading },
         thcs: thcs.map((t) => ({
           id: t.id,
           code: t.code,
@@ -247,6 +269,7 @@ export function createDashboardController(deps: ControllerDeps) {
           titleAr: s.titleAr,
           titlePt: s.titlePt,
           category: s.category,
+          status: s.status,
           year: s.year,
           version: s.version,
           supersededById: s.supersededById,
@@ -287,6 +310,7 @@ export function createDashboardController(deps: ControllerDeps) {
                     })(),
                     hsCode: m.tariffLine.hsCode,
                     heading: m.tariffLine.heading,
+                    lineDescription: m.tariffLine.description,
                     description: m.tariffLine.description,
                     baseRate: m.tariffLine.baseRate,
                     unit: m.tariffLine.unit,
@@ -300,8 +324,8 @@ export function createDashboardController(deps: ControllerDeps) {
       };
 
       // Cache for 5 minutes
-      await redis.set(cacheKey, JSON.stringify(payload), { EX: 300 }).catch(() => null);
-      res.setHeader("X-Cache", "MISS");
+      await kv.set(cacheKey, JSON.stringify(payload), { EX: 300 }).catch(() => null);
+      res.setHeader("X-Cache", bypassResponseCache ? "BYPASS" : "MISS");
 
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
       // Best-effort audit logging: do not fail dashboard responses if audit write fails.
@@ -337,7 +361,7 @@ export function createDashboardController(deps: ControllerDeps) {
       if (!id) throw new ControllerError(400, "Missing standard id", "STANDARD_ID_MISSING");
 
       const cacheKey = `standard:v1:${id}`;
-      const cached = await redis.get(cacheKey);
+      const cached = await kv.get(cacheKey);
       if (cached) {
         res.setHeader("X-Cache", "HIT");
         return res.json(JSON.parse(cached));
@@ -402,9 +426,89 @@ export function createDashboardController(deps: ControllerDeps) {
         },
       };
 
-      await redis.set(cacheKey, JSON.stringify(payload), { EX: 300 });
+      await kv.set(cacheKey, JSON.stringify(payload), { EX: 300 });
       res.setHeader("X-Cache", "MISS");
       return res.json(payload);
+    } catch (err) {
+      const e = err instanceof ControllerError ? err : new ControllerError(500, "Internal server error", "INTERNAL_ERROR");
+      return res.status(e.status).json({ error: e.message, code: e.code, details: e.details });
+    }
+  }
+
+  function digitsOnly(s: string): string {
+    return String(s ?? "").replace(/\D/g, "");
+  }
+
+  /**
+   * Full tariff schedule (TariffLine) for authenticated public dashboard users — same data as admin catalog list, read-only.
+   */
+  async function getTariffCatalogLines(req: Request, res: Response) {
+    try {
+      let page = Math.floor(Number(req.query.page ?? 1));
+      if (!Number.isFinite(page) || page < 1) page = 1;
+      let limit = Math.floor(Number(req.query.limit ?? 50));
+      if (!Number.isFinite(limit) || limit < 1) limit = 50;
+      limit = Math.min(200, limit);
+
+      const q = asOptionalString(req.query.q);
+      const headingDigitsRaw = digitsOnly(String(req.query.headingDigits ?? "")).slice(0, 4);
+      const headingDigits = headingDigitsRaw.length === 4 ? headingDigitsRaw : "";
+      const includeInactive = String(req.query.includeInactive ?? "false").toLowerCase() === "true";
+
+      const where: Prisma.TariffLineWhereInput = {};
+      if (!includeInactive) where.isActive = true;
+      if (headingDigits) where.headingDigits = headingDigits;
+
+      if (q) {
+        const qDigits = digitsOnly(q);
+        where.OR = [
+          { hsCode: { contains: q, mode: "insensitive" } },
+          { description: { contains: q, mode: "insensitive" } },
+          { headingRef: { description: { contains: q, mode: "insensitive" } } },
+          ...(qDigits.length >= 4 ? [{ hsCode: { contains: qDigits } } as const] : []),
+        ];
+      }
+
+      const [total, rows] = await Promise.all([
+        prisma.tariffLine.count({ where }),
+        prisma.tariffLine.findMany({
+          where,
+          orderBy: { hsCode: "asc" },
+          skip: (page - 1) * limit,
+          take: limit,
+          include: {
+            headingRef: { select: { digits: true, displayCode: true, description: true } },
+            _count: {
+              select: {
+                standardMappings: { where: { validTo: null } },
+              },
+            },
+          },
+        }),
+      ]);
+
+      return res.json({
+        total,
+        page,
+        limit,
+        items: rows.map((r) => ({
+          hsCode: r.hsCode,
+          heading: r.heading,
+          headingDigits: r.headingDigits,
+          headingRef: r.headingRef,
+          headingDescription: r.headingRef?.description ?? null,
+          lineDescription: r.description,
+          description: r.description,
+          baseRate: r.baseRate != null ? r.baseRate.toString() : null,
+          yearlyRates: r.yearlyRates,
+          unit: r.unit,
+          effectiveFrom: r.effectiveFrom,
+          isActive: r.isActive,
+          activeMappingCount: r._count.standardMappings,
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+        })),
+      });
     } catch (err) {
       const e = err instanceof ControllerError ? err : new ControllerError(500, "Internal server error", "INTERNAL_ERROR");
       return res.status(e.status).json({ error: e.message, code: e.code, details: e.details });
@@ -451,6 +555,7 @@ export function createDashboardController(deps: ControllerDeps) {
             arsNumber: m.standard.arsNumber,
             titleEn: m.standard.titleEn,
             category: m.standard.category,
+            status: m.standard.status,
             year: m.standard.year,
             thc: {
               id: m.standard.thc.id,
@@ -468,6 +573,51 @@ export function createDashboardController(deps: ControllerDeps) {
     }
   }
 
+  /** One search token: match if any of several text / classification / HS fields contains it. */
+  function searchTokenWhere(token: string): Prisma.StandardWhereInput {
+    const t = token.trim();
+    const digits = t.replace(/\D/g, "");
+    const or: Prisma.StandardWhereInput[] = [
+      { titleEn: { contains: t, mode: "insensitive" } },
+      { titleFr: { contains: t, mode: "insensitive" } },
+      { titleAr: { contains: t, mode: "insensitive" } },
+      { titlePt: { contains: t, mode: "insensitive" } },
+      { arsNumber: { contains: t, mode: "insensitive" } },
+      {
+        thc: {
+          OR: [
+            { code: { contains: t, mode: "insensitive" } },
+            { name: { contains: t, mode: "insensitive" } },
+          ],
+        },
+      },
+      {
+        tc: {
+          is: {
+            OR: [
+              { code: { contains: t, mode: "insensitive" } },
+              { name: { contains: t, mode: "insensitive" } },
+            ],
+          },
+        },
+      },
+    ];
+    if (digits.length > 0) {
+      or.push({
+        hsMappings: {
+          some: {
+            validTo: null,
+            OR: [
+              { hsCode: { contains: digits, mode: "insensitive" } },
+              { tariffLine: { hsCode: { contains: digits, mode: "insensitive" } } },
+            ],
+          },
+        },
+      });
+    }
+    return { OR: or };
+  }
+
   /**
    * Build Prisma filters for dashboard query params.
    */
@@ -475,6 +625,7 @@ export function createDashboardController(deps: ControllerDeps) {
     thc: string[];
     tcId: string[];
     categories: string[];
+    statuses: string[];
     search?: string;
     hsHeading: string[];
   }): Prisma.StandardWhereInput {
@@ -506,18 +657,33 @@ export function createDashboardController(deps: ControllerDeps) {
       and.push({ category: { in: cats } });
     }
 
-    // Full-text-ish search on titleEn and arsNumber.
+    // Status filtering.
+    if (input.statuses.length) {
+      const statuses = input.statuses.filter(isStandardStatus);
+      and.push({ status: { in: statuses } });
+    }
+
+    // Search: whitespace-separated tokens (AND). Each token matches if it appears in any of several fields.
+    // Strip leading/trailing punctuation so terms like "—Part" are treated as "Part",
+    // and ignore punctuation-only tokens such as "—".
     if (input.search && input.search.length) {
-      const q = input.search.trim();
-      if (q.length < 2) {
-        throw new ControllerError(400, "Search term too short", "SEARCH_TOO_SHORT");
+      const raw = input.search.trim();
+      const tokens = raw
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .map((t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+        .filter(Boolean);
+      if (tokens.length === 0) {
+        // ignore
+      } else {
+        for (const tok of tokens) {
+          const tooShort = tok.length < 2 && !/^\d+$/.test(tok);
+          if (tooShort) {
+            throw new ControllerError(400, "Search term too short", "SEARCH_TOO_SHORT");
+          }
+        }
+        and.push({ AND: tokens.map((token) => searchTokenWhere(token)) });
       }
-      and.push({
-        OR: [
-          { titleEn: { contains: q, mode: "insensitive" } },
-          { arsNumber: { contains: q, mode: "insensitive" } },
-        ],
-      });
     }
 
     // HS heading filter via mappings -> tariffLine.heading
@@ -592,7 +758,7 @@ export function createDashboardController(deps: ControllerDeps) {
   }
 
   /**
-   * Convert a raw Redis list of alternating [term, count, term2, count2...] into objects.
+   * Convert a raw list of alternating [term, count, term2, count2...] into objects.
    */
   function formatPopularSearches(raw: string[]): PopularSearch[] {
     const out: PopularSearch[] = [];
@@ -608,6 +774,7 @@ export function createDashboardController(deps: ControllerDeps) {
   return {
     getDashboardData,
     getStandardDetails,
+    getTariffCatalogLines,
     getTariffDetails,
     getTechnicalStructure,
     // expose helpers for testing/usage if needed

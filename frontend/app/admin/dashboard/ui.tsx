@@ -23,6 +23,8 @@ function cn(...parts: Array<string | undefined | false | null>) {
 
 export type OverviewStats = {
   totalStandards: number;
+  approvedPublishedStandards: number;
+  underDevelopmentStandards: number;
   mappedStandardsPct: number; // 0..100
   activeSessionsToday: number;
   reportsGenerated24h: number;
@@ -363,8 +365,18 @@ export function AdminDashboardClient() {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-7">
           <StatCard label="Total standards" value={fmtInt(data.overview.totalStandards)} sub="All categories" />
+          <StatCard
+            label="Approved / published"
+            value={fmtInt(data.overview.approvedPublishedStandards)}
+            sub="Status-separated metric"
+          />
+          <StatCard
+            label="Under development"
+            value={fmtInt(data.overview.underDevelopmentStandards)}
+            sub="Status-separated metric"
+          />
           <StatCard
             label="Mapped standards (%)"
             value={fmtPct(data.overview.mappedStandardsPct)}

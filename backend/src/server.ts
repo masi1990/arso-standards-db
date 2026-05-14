@@ -9,13 +9,16 @@ import express, {
 import rateLimit, { type RateLimitRequestHandler } from "express-rate-limit";
 import helmet from "helmet";
 import morgan from "morgan";
-import { PrismaClient, type AuditAction } from "@prisma/client";
+import { PrismaClient, type AuditAction, type StandardStatus } from "@prisma/client";
 import { collectDefaultMetrics, Counter, Histogram, Registry } from "prom-client";
-import { createClient } from "redis";
 import http from "node:http";
+
+import { createMemoryKv } from "./lib/memoryKv.js";
+import { buildHarmonizedCategoryReport, harmonizedCategoryReportToCsv } from "./lib/harmonizedCategoryReport.js";
 
 import { createHealthController } from "./controllers/health.controller.js";
 import { createDashboardController } from "./controllers/dashboard.controller.js";
+import { createPublicAnalyticsController } from "./controllers/publicAnalytics.controller.js";
 import { createAdminUserController } from "./controllers/adminUser.controller.js";
 import { createTcManagementController } from "./controllers/tcManagement.controller.js";
 import { createTariffCatalogController } from "./controllers/tariffCatalog.controller.js";
@@ -24,15 +27,17 @@ import { createAdminChangeRequestController, createManagerChangeRequestControlle
 import { createRequireAdmin } from "./middleware/adminAuth.middleware.js";
 import { requireRole } from "./middleware/adminAuth.middleware.js";
 import { AdminAuthService } from "./services/adminAuth.service.js";
+import { AdminPasswordResetError, AdminPasswordResetService } from "./services/adminPasswordReset.service.js";
 import { TokenService } from "./services/token.service.js";
 import { AdminUserService } from "./services/adminUser.service.js";
 import { THCManagerService } from "./services/thcManager.service.js";
 import { MappingVerificationService } from "./services/mappingVerification.service.js";
 import { ChangeRequestService } from "./services/changeRequest.service.js";
+import { runHsMappingMetricsJob } from "./services/hsMappingMetricsJob.service.js";
 
 type AppServices = {
   prisma: PrismaClient;
-  redis: ReturnType<typeof createClient>;
+  kv: ReturnType<typeof createMemoryKv>;
   metrics: {
     registry: Registry;
     httpRequestsTotal: Counter<string>;
@@ -67,6 +72,33 @@ function parseAllowedOrigins(): string[] {
   return [...origins];
 }
 
+/** Express `trust proxy`: number of hops, or boolean. Env `TRUST_PROXY=false` disables (dev only). */
+function parseTrustProxy(): boolean | number {
+  const raw = process.env.TRUST_PROXY;
+  if (raw === undefined || raw === "") return 1;
+  const lower = raw.trim().toLowerCase();
+  if (lower === "false" || lower === "0" || lower === "no" || lower === "off") return false;
+  if (lower === "true" || lower === "yes" || lower === "on") return true;
+  const n = Number(raw.trim());
+  if (Number.isFinite(n) && n >= 0) return n;
+  return 1;
+}
+
+/**
+ * Routes that already use `createAuthRateLimiter()` (or token service limits) should not also
+ * consume the global per-IP budget — otherwise one busy IP (NAT, crawler, bulk UI) can block logins.
+ */
+function shouldSkipGlobalRateLimit(req: Request): boolean {
+  const p = req.path ?? "";
+  if (p.startsWith("/api/admin/tariff-catalog")) return true;
+  if (p.startsWith("/api/token") || p.startsWith("/api/auth")) return true;
+  if (p === "/api/admin/login" || p.startsWith("/api/admin/login/")) return true;
+  if (p === "/api/admin/forgot-password" || p.startsWith("/api/admin/forgot-password/")) return true;
+  if (p === "/api/admin/reset-password/confirm") return true;
+  if (p.startsWith("/api/public")) return true;
+  return false;
+}
+
 function createCorsOptions(allowedOrigins: string[]): CorsOptions {
   return {
     origin(origin, callback) {
@@ -89,16 +121,28 @@ function createGlobalRateLimiter(): RateLimitRequestHandler {
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { error: "Too many requests" },
+    skip: shouldSkipGlobalRateLimit,
   });
 }
 
 function createAuthRateLimiter(): RateLimitRequestHandler {
   return rateLimit({
     windowMs: Number(process.env.RATE_LIMIT_AUTH_WINDOW_SECONDS ?? 60) * 1000,
-    limit: Number(process.env.RATE_LIMIT_AUTH_MAX_REQUESTS ?? 20),
+    limit: Number(process.env.RATE_LIMIT_AUTH_MAX_REQUESTS ?? 40),
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { error: "Too many auth requests" },
+  });
+}
+
+/** Anonymous public catalogue metrics; separate budget from global + auth limiters. */
+function createPublicAnalyticsRateLimiter(): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: Number(process.env.RATE_LIMIT_PUBLIC_ANALYTICS_WINDOW_SECONDS ?? 60) * 1000,
+    limit: Number(process.env.RATE_LIMIT_PUBLIC_ANALYTICS_MAX_REQUESTS ?? 30),
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many public analytics requests" },
   });
 }
 
@@ -107,6 +151,7 @@ function inferAuditAction(path: string, method: string): AuditAction {
   if (path.startsWith("/api/auth")) return method === "POST" ? "TOKEN_VALIDATE" : "TOKEN_VALIDATE";
   if (path.startsWith("/api/report")) return "REPORT_GENERATE";
   if (path.startsWith("/api/dashboard")) return "STANDARD_VIEW";
+  if (path.startsWith("/api/public")) return "FILTER";
   if (path.startsWith("/api/admin")) return "ADMIN_USER_UPDATE";
   if (path.startsWith("/api/health")) return "TOKEN_VALIDATE";
   return "SEARCH";
@@ -133,9 +178,11 @@ async function buildAdminDashboardData(prisma: PrismaClient) {
   start7Days.setDate(start7Days.getDate() - 6);
   const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-  const [totalStandards, mappedDistinct, reports24h, allReports7d, auditLogs, pendingMappings, expiringSessions] =
+  const [totalStandards, approvedPublishedStandards, underDevelopmentStandards, mappedDistinct, reports24h, allReports7d, auditLogs, pendingMappings, expiringSessions] =
     await Promise.all([
       prisma.standard.count(),
+      prisma.standard.count({ where: { status: "APPROVED_PUBLISHED" } }),
+      prisma.standard.count({ where: { status: "UNDER_DEVELOPMENT" } }),
       prisma.standardHSMapping.findMany({ distinct: ["standardId"], select: { standardId: true } }),
       prisma.customReport.count({ where: { createdAt: { gte: last24h } } }),
       prisma.customReport.findMany({ where: { createdAt: { gte: start7Days } }, select: { createdAt: true } }),
@@ -298,6 +345,8 @@ async function buildAdminDashboardData(prisma: PrismaClient) {
   return {
     overview: {
       totalStandards,
+      approvedPublishedStandards,
+      underDevelopmentStandards,
       mappedStandardsPct: mappedPct,
       activeSessionsToday,
       reportsGenerated24h: reports24h,
@@ -452,14 +501,7 @@ function buildCspDirectives(allowedOrigins: string[]) {
 
 export async function createServices(): Promise<AppServices> {
   const prisma = new PrismaClient();
-
-  const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
-  const redis = createClient({ url: redisUrl });
-  redis.on("error", (err) => {
-    // eslint-disable-next-line no-console
-    console.error("Redis error:", err);
-  });
-  await redis.connect();
+  const kv = createMemoryKv();
 
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
@@ -481,17 +523,19 @@ export async function createServices(): Promise<AppServices> {
 
   return {
     prisma,
-    redis,
+    kv,
     metrics: { registry, httpRequestsTotal, httpRequestDurationMs },
   };
 }
 
 export function createApp(services: AppServices) {
   const app = express();
-  const tokenService = new TokenService({ prisma: services.prisma, redis: services.redis });
+  const tokenService = new TokenService({ prisma: services.prisma, kv: services.kv });
   const adminAuthService = new AdminAuthService({ prisma: services.prisma });
+  const adminPasswordResetService = new AdminPasswordResetService({ prisma: services.prisma, kv: services.kv });
   const requireAdmin = createRequireAdmin(services.prisma);
-  const dashboardController = createDashboardController({ prisma: services.prisma, redis: services.redis });
+  const dashboardController = createDashboardController({ prisma: services.prisma, kv: services.kv });
+  const publicAnalyticsController = createPublicAnalyticsController({ prisma: services.prisma, kv: services.kv });
 
   const allowedOrigins = parseAllowedOrigins();
   if (allowedOrigins.length === 0) {
@@ -504,7 +548,7 @@ export function createApp(services: AppServices) {
 
   app.disable("x-powered-by");
   // Keep client IP/rate-limit behavior correct when running behind local/dev proxies.
-  app.set("trust proxy", process.env.TRUST_PROXY ?? 1);
+  app.set("trust proxy", parseTrustProxy());
 
   app.use(
     helmet({
@@ -657,9 +701,15 @@ export function createApp(services: AppServices) {
     res.json({ ok: true });
   });
 
+  const publicRouter = express.Router();
+  publicRouter.use(createPublicAnalyticsRateLimiter());
+  publicRouter.get("/analytics", publicAnalyticsController.getPublicAnalytics);
+  publicRouter.get("/analytics/hs-mapping", publicAnalyticsController.getPublicHsMappingAnalytics);
+
   const dashboardRouter = express.Router();
   dashboardRouter.use(requireAuth);
   dashboardRouter.get("/", dashboardController.getDashboardData);
+  dashboardRouter.get("/tariff-catalog/lines", dashboardController.getTariffCatalogLines);
   dashboardRouter.get("/standards/:id", dashboardController.getStandardDetails);
   dashboardRouter.get("/tariffs/:hsCode", dashboardController.getTariffDetails);
 
@@ -718,6 +768,34 @@ export function createApp(services: AppServices) {
     }
   });
 
+  adminRouter.post("/forgot-password", createAuthRateLimiter(), async (req, res, next) => {
+    try {
+      const email = String((req.body as { email?: string })?.email ?? "");
+      await adminPasswordResetService.requestPasswordReset(email, getClientIp(req) ?? "");
+      res.json({
+        ok: true,
+        message: "If an account exists for that email, you will receive reset instructions shortly.",
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  adminRouter.post("/reset-password/confirm", createAuthRateLimiter(), async (req, res, next) => {
+    try {
+      const body = req.body as { token?: string; password?: string };
+      const token = String(body?.token ?? "");
+      const password = String(body?.password ?? "");
+      await adminPasswordResetService.completePasswordReset(token, password);
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof AdminPasswordResetError) {
+        return res.status(err.status).json({ ok: false, code: err.code, message: err.message });
+      }
+      return next(err);
+    }
+  });
+
   // Placeholder for authenticated admin APIs.
   adminRouter.use(requireAdmin);
   adminRouter.get("/me", async (req, res, next) => {
@@ -746,6 +824,48 @@ export function createApp(services: AppServices) {
     try {
       const data = await buildAdminReportsSummary(services.prisma);
       return res.json(data);
+    } catch (err) {
+      return next(err);
+    }
+  });
+  adminRouter.get("/reports/harmonized-by-category", async (req, res, next) => {
+    try {
+      const statusRaw = String((req.query as { status?: string }).status ?? "").trim();
+      const groupByRaw = String((req.query as { groupBy?: string }).groupBy ?? "").trim();
+      const formatRaw = String((req.query as { format?: string }).format ?? "json").trim().toLowerCase();
+      const dateRaw = (req.query as { date?: string }).date;
+
+      if (statusRaw !== "UNDER_DEVELOPMENT" && statusRaw !== "APPROVED_PUBLISHED") {
+        throw new HttpError(400, "Invalid status — use UNDER_DEVELOPMENT or APPROVED_PUBLISHED", {
+          code: "INVALID_STATUS",
+        });
+      }
+      if (groupByRaw !== "shs" && groupByRaw !== "tc") {
+        throw new HttpError(400, "Invalid groupBy — use shs or tc", { code: "INVALID_GROUP_BY" });
+      }
+
+      const status = statusRaw as StandardStatus;
+      const groupBy = groupByRaw as "shs" | "tc";
+      const ref = dateRaw ? new Date(String(dateRaw)) : new Date();
+      const referenceDate = Number.isNaN(ref.getTime()) ? new Date() : ref;
+
+      const report = await buildHarmonizedCategoryReport(services.prisma, {
+        status,
+        groupBy,
+        referenceDate,
+      });
+
+      if (formatRaw === "csv") {
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="harmonized-standards-${status}-${groupBy}.csv"`,
+        );
+        res.send(`\uFEFF${harmonizedCategoryReportToCsv(report)}`);
+        return;
+      }
+
+      return res.json(report);
     } catch (err) {
       return next(err);
     }
@@ -932,13 +1052,14 @@ export function createApp(services: AppServices) {
 
   const healthRouter = createHealthController({
     prisma: services.prisma,
-    redis: services.redis,
+    kv: services.kv,
     metrics: { registry: services.metrics.registry },
     requireAdmin,
   });
 
   app.use("/api/token", tokenRouter);
   app.use("/api/auth", authRouter);
+  app.use("/api/public", publicRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/technical", technicalRouter);
   app.use("/api/report", reportRouter);
@@ -971,6 +1092,7 @@ export async function startServer() {
   requiredEnv("DATABASE_URL");
 
   const services = await createServices();
+  const hsMappingController = createPublicAnalyticsController({ prisma: services.prisma, kv: services.kv });
   const app = createApp(services);
 
   const port = Number(process.env.PORT ?? 8000);
@@ -981,6 +1103,25 @@ export async function startServer() {
     console.log(`Backend listening on http://localhost:${port}`);
   });
 
+  if ((process.env.HS_MAPPING_METRICS_JOB_ENABLED ?? "true").toLowerCase() !== "false") {
+    const runJob = async () => {
+      try {
+        await runHsMappingMetricsJob({
+          prisma: services.prisma,
+          kv: services.kv,
+          buildPayload: hsMappingController.buildHsMappingPayload,
+        });
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error("[hs-mapping-metrics] Daily job failed", err);
+      }
+    };
+    void runJob();
+    setInterval(() => {
+      void runJob();
+    }, 24 * 60 * 60 * 1000);
+  }
+
   const shutdown = async (signal: string) => {
     // eslint-disable-next-line no-console
     console.log(`Received ${signal}. Shutting down...`);
@@ -989,7 +1130,7 @@ export async function startServer() {
       server.close(() => resolve());
     });
 
-    await Promise.allSettled([services.redis.quit(), services.prisma.$disconnect()]);
+    await Promise.allSettled([services.prisma.$disconnect()]);
   };
 
   process.once("SIGINT", () => {

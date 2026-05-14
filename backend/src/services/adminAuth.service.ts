@@ -4,8 +4,6 @@ import bcrypt from "bcryptjs";
 import { type AdminRole, type PrismaClient } from "@prisma/client";
 import { decrypt } from "../lib/encryption.js";
 
-type RedisLike = unknown;
-
 export type CookieOptions = {
   httpOnly: boolean;
   secure: boolean;
@@ -159,7 +157,6 @@ function verifyTotpCode(secretBase32: string, code: string, opts?: { stepSeconds
 
 type AdminAuthServiceDeps = {
   prisma: PrismaClient;
-  redis?: RedisLike;
 };
 
 export class AdminAuthService {

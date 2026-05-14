@@ -367,7 +367,7 @@ export function SearchBar({
               className="max-h-72 overflow-auto py-1"
             >
               {suggestions.length === 0 ? (
-                <li className="px-3 py-2 text-xs text-gray-500" aria-disabled="true">
+                <li className="px-3 py-2 text-xs text-gray-500" role="presentation">
                   {i18n.t("search.noSuggestions")}
                 </li>
               ) : (

@@ -50,6 +50,7 @@ async function fetchStandard(id: string) {
 }
 
 type TariffLineOption = { hsCode: string; description: string | null };
+type TariffHeadingOption = { heading: string; description: string | null };
 
 function deriveHeadingFromHsCode(hsCode: string): string {
   const digits = String(hsCode ?? "").replace(/\D/g, "").slice(0, 4);
@@ -124,27 +125,26 @@ export default function TariffDetailsClient({ id, role }: { id: string; role: Ad
   const [editHsHeading, setEditHsHeading] = React.useState("");
   const [editHsCode, setEditHsCode] = React.useState("");
 
-  const standardQuery = useQuery({
+  const standardQuery = useQuery<StandardPayload>({
     queryKey: ["admin-standard-tariff-details", id],
     queryFn: () => fetchStandard(id),
     enabled: Boolean(id),
   });
 
-  type TariffHeadingOption = { heading: string; description: string | null };
-  const tariffHeadingsQuery = useQuery({
+  const tariffHeadingsQuery = useQuery<TariffHeadingOption[]>({
     queryKey: ["admin-tariff-headings"],
     queryFn: () => fetchJson<TariffHeadingOption[]>("/api/admin/tariff/headings"),
     staleTime: 60_000,
   });
 
-  const tariffLinesQuery = useQuery({
+  const tariffLinesQuery = useQuery<TariffLineOption[]>({
     queryKey: ["admin-tariff-lines", draftHsHeading],
     queryFn: () => fetchJson<TariffLineOption[]>(`/api/admin/tariff/lines?heading=${encodeURIComponent(draftHsHeading)}`),
     staleTime: 60_000,
     enabled: draftHsHeading.trim().length > 0,
   });
 
-  const editTariffLinesQuery = useQuery({
+  const editTariffLinesQuery = useQuery<TariffLineOption[]>({
     queryKey: ["admin-tariff-lines-edit", editHsHeading],
     queryFn: () => fetchJson<TariffLineOption[]>(`/api/admin/tariff/lines?heading=${encodeURIComponent(editHsHeading)}`),
     staleTime: 60_000,
@@ -213,7 +213,7 @@ export default function TariffDetailsClient({ id, role }: { id: string; role: Ad
     onError: (e: Error) => setError(e.message),
   });
 
-  const headings = tariffHeadingsQuery.data ?? [];
+  const headings = React.useMemo(() => tariffHeadingsQuery.data ?? [], [tariffHeadingsQuery.data]);
   const headingDescriptionByDigits = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const h of headings) {

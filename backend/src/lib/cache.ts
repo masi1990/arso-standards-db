@@ -1,4 +1,4 @@
-import type { RedisClientType } from "redis";
+import type { MemoryKv } from "./memoryKv.js";
 
 export type CacheOptions = {
   /** seconds */
@@ -12,8 +12,8 @@ export function buildCacheKey(parts: Array<string | number | null | undefined>) 
     .join(":");
 }
 
-export async function cacheGetJson<T>(redis: RedisClientType, key: string): Promise<T | null> {
-  const raw = await redis.get(key);
+export async function cacheGetJson<T>(kv: MemoryKv, key: string): Promise<T | null> {
+  const raw = await kv.get(key);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as T;
@@ -22,21 +22,20 @@ export async function cacheGetJson<T>(redis: RedisClientType, key: string): Prom
   }
 }
 
-export async function cacheSetJson(redis: RedisClientType, key: string, value: unknown, opts: CacheOptions) {
-  await redis.set(key, JSON.stringify(value), { EX: opts.ttlSeconds });
+export async function cacheSetJson(kv: MemoryKv, key: string, value: unknown, opts: CacheOptions) {
+  await kv.set(key, JSON.stringify(value), { EX: opts.ttlSeconds });
 }
 
 export async function cacheGetOrSetJson<T>(
-  redis: RedisClientType,
+  kv: MemoryKv,
   key: string,
   opts: CacheOptions,
   fn: () => Promise<T>,
 ): Promise<{ value: T; hit: boolean }> {
-  const cached = await cacheGetJson<T>(redis, key);
+  const cached = await cacheGetJson<T>(kv, key);
   if (cached != null) return { value: cached, hit: true };
   const value = await fn();
-  // Best-effort set (don’t block response if Redis write fails).
-  void cacheSetJson(redis, key, value, opts).catch(() => {});
+  void cacheSetJson(kv, key, value, opts).catch(() => {});
   return { value, hit: false };
 }
 

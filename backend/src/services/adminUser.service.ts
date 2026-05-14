@@ -53,13 +53,6 @@ function getBaseUrl(): string {
   return base;
 }
 
-function buildSetupLink(email: string): string {
-  const base = getBaseUrl();
-  const url = new URL("/admin/login", base);
-  url.searchParams.set("email", email);
-  return url.toString();
-}
-
 function buildResetLink(email: string): string {
   const base = getBaseUrl();
   const url = new URL("/admin/forgot-password", base);
@@ -208,18 +201,21 @@ export class AdminUserService {
     });
 
     // Best-effort welcome email.
-    const setupLink = buildSetupLink(admin.email);
+    const resetLink = buildResetLink(admin.email);
     try {
       const subject = process.env.ADMIN_WELCOME_EMAIL_SUBJECT ?? "Welcome - complete your admin setup";
       const html = `
         <div style="font-family: Arial, sans-serif; line-height:1.4; color:#0f172a;">
           <h2 style="margin:0 0 8px;">Admin account created</h2>
-          <p style="margin:0 0 12px;">You can sign in using your configured credentials.</p>
-          <p style="margin:0 0 12px;">
-            <strong>Next step:</strong> Set up your admin session by signing in here:
+          <p style="margin:0 0 12px;">Use the password below to sign in. You can open the reset-password page to continue setup.</p>
+          <div style="padding:12px 14px; background:#0b1220; color:#e5e7eb; border-radius:10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; display:inline-block;">
+            <strong>${escapeHtml(data.password)}</strong>
+          </div>
+          <p style="margin:14px 0 0; color:#475569; font-size:13px;">
+            ${escapeHtml(passwordStrengthHint())}
           </p>
-          <p style="margin:0 0 16px;">
-            <a href="${escapeHtml(setupLink)}" style="display:inline-block;background:#0EA5E9;color:#fff;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:700;">
+          <p style="margin:16px 0 0;">
+            <a href="${escapeHtml(resetLink)}" style="display:inline-block;background:#0EA5E9;color:#fff;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:700;">
               Complete setup
             </a>
           </p>
@@ -227,7 +223,7 @@ export class AdminUserService {
             If you didn’t request this, please contact support.
           </p>
         </div>`;
-      const text = `Admin account created.\n\nComplete setup: ${setupLink}\n`;
+      const text = `Admin account created.\n\nPassword: ${data.password}\n\nComplete setup (reset password): ${resetLink}\n`;
       void sendEmail(admin.email, subject, html, text).catch(() => {
         // Ignore email delivery failures here.
       });

@@ -196,7 +196,7 @@ function AdminLayoutInner({
     ];
 
     const userMgmt = { href: "/admin/users", label: "User Management", roles: ["SUPER_ADMIN"] as AdminRole[] };
-    const thcs = { href: "/admin/thcs", label: "THC Management", roles: ["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"] as AdminRole[] };
+    const thcs = { href: "/admin/thcs", label: "SHS Management", roles: ["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"] as AdminRole[] };
     const tcs = { href: "/admin/tcs", label: "TC Management", roles: ["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"] as AdminRole[] };
     const verifications = {
       href: "/admin/verifications",
@@ -213,7 +213,7 @@ function AdminLayoutInner({
       label: "HS / Tariff",
       roles: ["SUPER_ADMIN", "STANDARD_MANAGER"] as AdminRole[],
     };
-    const reports = { href: "/admin/reports", label: "Reports", roles: ["SUPER_ADMIN", "STANDARD_MANAGER"] as AdminRole[] };
+    const reports = { href: "/admin/reports", label: "Reports", roles: ["SUPER_ADMIN", "STANDARD_MANAGER", "TC_MANAGER"] as AdminRole[] };
 
     return [...base, userMgmt, thcs, tcs, standards, tariffCatalog, verifications, reports]
       .filter((x) => x.roles.includes(role))

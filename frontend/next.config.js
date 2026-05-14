@@ -28,12 +28,13 @@ const nextConfig = {
   },
 
   async headers() {
+    // next/font/google (Inter) may load stylesheet / font files from Google during optimization.
+    // If CSP omits these hosts, the browser can block fonts and the page can look "unstyled".
     const securityHeaders = [
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-      // CSP is intentionally conservative; adjust if you embed third-party resources.
       {
         key: "Content-Security-Policy",
         value:
@@ -42,16 +43,18 @@ const nextConfig = {
           "frame-ancestors 'none'; " +
           "object-src 'none'; " +
           "img-src 'self' data: https:; " +
-          "font-src 'self' data:; " +
-          "style-src 'self' 'unsafe-inline'; " +
+          "font-src 'self' data: https://fonts.gstatic.com; " +
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
           "script-src 'self' 'unsafe-eval' 'unsafe-inline'; " +
           `connect-src 'self' ${backendBaseUrl};`,
       },
     ];
 
+    // Do not attach the full CSP stack to Next internals or static assets (HTML documents still get it).
+    // Excluding all of `/_next/` avoids breaking RSC/flight, chunk loading, or CSS when new subpaths appear.
     return [
       {
-        source: "/(.*)",
+        source: "/((?!api|_next/|favicon.ico|robots.txt|sitemap.xml).*)",
         headers: securityHeaders,
       },
     ];

@@ -66,12 +66,17 @@ function categoryButtonTone(key: string) {
   }
 }
 
-function buildDashboardUrl(params: { thc: string[]; tcId: string[]; category: string; search: string }) {
+function buildDashboardUrl(
+  params: { thc: string[]; tcId: string[]; category: string; status: string; search: string },
+  options?: { forceRefresh?: boolean },
+) {
   const qs = new URLSearchParams();
   for (const id of params.thc) qs.append("thc", id);
   for (const id of params.tcId) qs.append("tcId", id);
   if (params.category && params.category !== "all") qs.set("category", params.category);
+  if (params.status && params.status !== "all") qs.set("status", params.status);
   if (params.search.trim()) qs.set("search", params.search.trim());
+  if (options?.forceRefresh) qs.set("_refresh", "1");
   const s = qs.toString();
   return `/dashboard${s ? `?${s}` : ""}`;
 }
@@ -85,9 +90,11 @@ function formatMs(ms: number) {
   return `${m}m ${String(s).padStart(2, "0")}s`;
 }
 
-async function fetchDashboard(params: { thc: string[]; tcId: string[]; category: string; search: string }) {
-  // NOTE: backend route currently returns 501 in this repo; this is wired for when implemented.
-  const url = buildDashboardUrl(params);
+async function fetchDashboard(
+  params: { thc: string[]; tcId: string[]; category: string; status: string; search: string },
+  options?: { forceRefresh?: boolean },
+) {
+  const url = buildDashboardUrl(params, options);
   return apiGet<DashboardResponse>(url);
 }
 
@@ -211,6 +218,46 @@ function CategoryPanel({
   );
 }
 
+function StatusPanel({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const statuses: Array<{ key: string; label: string }> = [
+    { key: "all", label: "All statuses" },
+    { key: "APPROVED_PUBLISHED", label: "Approved / published" },
+    { key: "UNDER_DEVELOPMENT", label: "Under development" },
+  ];
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+      <div className="text-xs font-semibold tracking-wide text-gray-600">Status</div>
+      <div className="mt-3 grid grid-cols-1 gap-2">
+        {statuses.map((s) => {
+          const active = value === s.key;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => onChange(s.key)}
+              className={cn(
+                "rounded-xl px-3 py-2 text-xs font-semibold text-left",
+                active
+                  ? "bg-slate-700 border border-slate-600 text-white"
+                  : "border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 hover:border-gray-300",
+              )}
+              aria-pressed={active}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function PopularSearches({
   items,
   onPick,
@@ -314,6 +361,7 @@ function DashboardPageInner() {
   const [selectedTHC, setSelectedTHC] = React.useState<string[]>([]);
   const [selectedTC, setSelectedTC] = React.useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
+  const [selectedStatus, setSelectedStatus] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [selectedStandards, setSelectedStandards] = React.useState<string[]>([]);
   const [showReportBuilder, setShowReportBuilder] = React.useState<boolean>(false);
@@ -322,13 +370,24 @@ function DashboardPageInner() {
   const [nowTs, setNowTs] = React.useState<number>(() => Date.now());
 
   const dashboardQueryKey = React.useMemo(
-    () => ["dashboard", { thc: selectedTHC, tcId: selectedTC, category: selectedCategory, search: searchQuery.trim() }] as const,
-    [searchQuery, selectedCategory, selectedTC, selectedTHC],
+    () =>
+      ["dashboard", { thc: selectedTHC, tcId: selectedTC, category: selectedCategory, status: selectedStatus, search: searchQuery.trim() }] as const,
+    [searchQuery, selectedCategory, selectedStatus, selectedTC, selectedTHC],
   );
+
+  /** Next dashboard refetch should hit the API with cache-busting (see onRefresh). */
+  const forceDashboardServerRefreshRef = React.useRef(false);
 
   const query = useQuery({
     queryKey: dashboardQueryKey,
-    queryFn: () => fetchDashboard({ thc: selectedTHC, tcId: selectedTC, category: selectedCategory, search: searchQuery }),
+    queryFn: () => {
+      const forceServer = forceDashboardServerRefreshRef.current;
+      forceDashboardServerRefreshRef.current = false;
+      return fetchDashboard(
+        { thc: selectedTHC, tcId: selectedTC, category: selectedCategory, status: selectedStatus, search: searchQuery },
+        forceServer ? { forceRefresh: true } : undefined,
+      );
+    },
     enabled: !auth.loading, // still allows data even if user info is null; auth layer handles redirects
     staleTime: 10_000,
     retry: 1,
@@ -372,8 +431,11 @@ function DashboardPageInner() {
   }, [dashboardQueryKey, qc, searchQuery]);
 
   const onRefresh = React.useCallback(() => {
-    void query.refetch();
-  }, [query]);
+    // fetchQuery() would no-op while data is still within staleTime, so the button felt broken.
+    forceDashboardServerRefreshRef.current = true;
+    void qc.refetchQueries({ queryKey: dashboardQueryKey });
+    void qc.invalidateQueries({ queryKey: ["technical-structure", "public"] });
+  }, [qc, dashboardQueryKey]);
 
   const standards = query.data?.standards ?? [];
   const thcs = query.data?.thcs ?? [];
@@ -415,9 +477,24 @@ function DashboardPageInner() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur shadow-sm">
-        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-3 py-4 sm:px-4 lg:px-6">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 py-4 pl-2 pr-3 sm:pl-3 sm:pr-4 lg:pl-4 lg:pr-6">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-gray-900">{i18n.t("dashboard.title")}</div>
+            <div className="mt-2 inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1 text-[11px] font-semibold">
+              <span className="rounded-lg bg-white px-2.5 py-1 text-gray-900 shadow-sm">Dashboard</span>
+              <a
+                href="/"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-teal-700",
+                  "border border-teal-200 bg-teal-50 hover:bg-teal-100 hover:text-teal-800",
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-300",
+                )}
+                aria-label="Back to analytics catalogue"
+              >
+                <span aria-hidden>←</span>
+                Back to analytics catalogue
+              </a>
+            </div>
             <div className="mt-1 text-xs text-gray-500">{userLine}</div>
             <div className="mt-1 text-[11px] text-gray-500">{expiryLine}</div>
           </div>
@@ -471,7 +548,7 @@ function DashboardPageInner() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1600px] px-3 py-6 sm:px-4 lg:px-6">
+      <main className="mx-auto w-full max-w-[1600px] py-6 pl-2 pr-3 sm:pl-3 sm:pr-4 lg:pl-4 lg:pr-6">
         <div className="mb-4">
           <SearchBar
             value={searchQuery}
@@ -540,6 +617,7 @@ function DashboardPageInner() {
                 : (
                     <>
                       <CategoryPanel value={selectedCategory} onChange={setSelectedCategory} />
+                      <StatusPanel value={selectedStatus} onChange={setSelectedStatus} />
                       <ThcGrid thcs={thcs} selected={selectedTHC} onToggle={onToggleThc} />
                       <THCTreeView
                         selectedTcIds={selectedTC}

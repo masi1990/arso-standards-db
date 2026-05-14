@@ -8,14 +8,14 @@ import type { PrismaClient } from "@prisma/client";
 import { Gauge, type Registry } from "prom-client";
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 
-type RedisLike = {
+type KvLike = {
   isOpen: boolean;
   ping: () => Promise<string>;
 };
 
 export type HealthControllerDeps = {
   prisma: PrismaClient;
-  redis: RedisLike;
+  kv: KvLike;
   metrics: {
     registry: Registry;
   };
@@ -66,7 +66,7 @@ type DetailedHealthResponse = {
   };
   components: {
     database: ComponentCheck;
-    redis: ComponentCheck;
+    cache: ComponentCheck;
     s3: ComponentCheck;
     migrations: ComponentCheck;
   };
@@ -119,13 +119,13 @@ async function checkDatabase(prisma: PrismaClient): Promise<ComponentCheck> {
   }
 }
 
-async function checkRedis(redis: RedisLike): Promise<ComponentCheck> {
+async function checkKv(kv: KvLike): Promise<ComponentCheck> {
   const started = process.hrtime.bigint();
   try {
-    const pong = await redis.ping();
+    const pong = await kv.ping();
     return { ok: pong === "PONG", latencyMs: msSince(started), message: pong === "PONG" ? undefined : `Unexpected PING response: ${pong}` };
   } catch (e) {
-    return { ok: false, latencyMs: msSince(started), message: e instanceof Error ? e.message : "Redis check failed" };
+    return { ok: false, latencyMs: msSince(started), message: e instanceof Error ? e.message : "In-memory cache check failed" };
   }
 }
 
@@ -297,7 +297,7 @@ export function createHealthController(deps: HealthControllerDeps): Router {
     async (_req, res: Response<DetailedHealthResponse>) => {
       const [db, r, s3, mig, disk, ver] = await Promise.all([
         checkDatabase(deps.prisma),
-        checkRedis(deps.redis),
+        checkKv(deps.kv),
         checkS3(),
         checkMigrations(deps.prisma),
         checkDisk(),
@@ -305,7 +305,7 @@ export function createHealthController(deps: HealthControllerDeps): Router {
       ]);
 
       healthGauge.labels("db").set(db.ok ? 1 : 0);
-      healthGauge.labels("redis").set(r.ok ? 1 : 0);
+      healthGauge.labels("cache").set(r.ok ? 1 : 0);
       healthGauge.labels("s3").set(s3.ok ? 1 : 0);
       healthGauge.labels("migrations").set(mig.ok ? 1 : 0);
 
@@ -338,7 +338,7 @@ export function createHealthController(deps: HealthControllerDeps): Router {
         disk,
         components: {
           database: db,
-          redis: r,
+          cache: r,
           s3,
           migrations: mig,
         },

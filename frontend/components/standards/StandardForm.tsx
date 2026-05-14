@@ -108,13 +108,13 @@ export function StandardForm({ value, onChange, fetchMode = "public" }: Standard
       </label>
 
       <label className="block text-xs text-gray-600">
-        THC
+        SHS
         <select
           value={value.thcId}
           onChange={(e) => onChange({ ...value, thcId: e.target.value, tcId: null })}
           className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800"
         >
-          <option value="">Select THC</option>
+          <option value="">Select SHS</option>
           {thcOptions.map((thc) => (
             <option key={thc.id} value={thc.id}>
               {thc.code} - {thc.name}

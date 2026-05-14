@@ -6,7 +6,7 @@ function guessTcCode(thcCode: string | null | undefined, text: string): string |
   const t = text.toLowerCase();
   if (!thcCode) return null;
 
-  if (thcCode === "THC 02") {
+  if (thcCode === "SHS 02") {
     if (t.includes("cassava")) return "ARSO/PC 02";
     if (t.includes("insect")) return "ARSO/PC 03";
     if (t.includes("coffee") || t.includes("cocoa") || t.includes("tea")) return "ARSO/TC 06";
@@ -18,13 +18,13 @@ function guessTcCode(thcCode: string | null | undefined, text: string): string |
     if (t.includes("veterinary")) return "ARSO/TC 79";
   }
 
-  if (thcCode === "THC 06") {
+  if (thcCode === "SHS 06") {
     if (t.includes("information technology") || t.includes("ict")) return "ARSO/TC 46";
     if (t.includes("cable")) return "ARSO/TC 49";
     if (t.includes("lamp") || t.includes("illumination")) return "ARSO/TC 52";
   }
 
-  if (thcCode === "THC 12") {
+  if (thcCode === "SHS 12") {
     if (t.includes("tourism")) return "ARSO/TC 76";
     if (t.includes("financial")) return "ARSO/TC 73";
     if (t.includes("healthcare")) return "ARSO/TC 74";

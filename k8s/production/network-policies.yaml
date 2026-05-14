@@ -70,13 +70,6 @@ spec:
         - protocol: TCP
           port: 8079
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: arso-redis
-      ports:
-        - protocol: TCP
-          port: 6379
-    - to:
         # DNS (kube-system) so backend can resolve services
         - namespaceSelector:
             matchLabels:

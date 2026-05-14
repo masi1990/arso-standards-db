@@ -72,10 +72,24 @@ async function deleteStandard(id: string) {
   return json;
 }
 
-function buildUrl(params: { search: string; category: string; status: string; page: number; limit: number }) {
+type StandardsListView = "all" | "product_no_hs";
+
+function buildUrl(params: {
+  search: string;
+  category: string;
+  status: string;
+  page: number;
+  limit: number;
+  listView: StandardsListView;
+}) {
   const qs = new URLSearchParams();
   if (params.search.trim()) qs.set("search", params.search.trim());
-  if (params.category !== "all") qs.set("category", params.category);
+  if (params.listView === "product_no_hs") {
+    qs.set("category", "Products_Goods");
+    qs.set("productNoActiveHsMapping", "true");
+  } else if (params.category !== "all") {
+    qs.set("category", params.category);
+  }
   if (params.status !== "all") qs.set("status", params.status);
   qs.set("page", String(params.page));
   qs.set("limit", String(params.limit));
@@ -108,6 +122,7 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
   const [search, setSearch] = React.useState("");
   const [category, setCategory] = React.useState("all");
   const [status, setStatus] = React.useState("all");
+  const [listView, setListView] = React.useState<StandardsListView>("all");
   const [page, setPage] = React.useState(1);
   const [limit, setLimit] = React.useState(25);
   const [deleteId, setDeleteId] = React.useState<string | null>(null);
@@ -200,8 +215,8 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
   }, [canCreate, role, csvTcsQuery.data, bulkCsvTcId]);
 
   const query = useQuery({
-    queryKey: ["admin-standards", { search, category, status, page, limit }],
-    queryFn: () => fetchJson<ListResponse>(buildUrl({ search, category, status, page, limit })),
+    queryKey: ["admin-standards", { search, category, status, page, limit, listView }],
+    queryFn: () => fetchJson<ListResponse>(buildUrl({ search, category, status, page, limit, listView })),
     staleTime: 20_000,
   });
 
@@ -335,6 +350,49 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
           </div>
         ) : null}
 
+        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Standards list view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={listView === "all"}
+            onClick={() => {
+              setListView("all");
+              setPage(1);
+            }}
+            className={
+              listView === "all"
+                ? "rounded-xl border border-slate-600 bg-slate-700 px-3 py-2 text-xs font-semibold text-white"
+                : "rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+            }
+          >
+            All standards
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={listView === "product_no_hs"}
+            onClick={() => {
+              setListView("product_no_hs");
+              setCategory("Products_Goods");
+              setPage(1);
+            }}
+            className={
+              listView === "product_no_hs"
+                ? "rounded-xl border border-slate-600 bg-slate-700 px-3 py-2 text-xs font-semibold text-white"
+                : "rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+            }
+          >
+            Products / goods — no active HS mapping
+          </button>
+        </div>
+
+        {listView === "product_no_hs" ? (
+          <p className="mb-4 text-xs text-gray-600">
+            Product (goods) standards with no current HS tariff line linked yet. Open a row and use <span className="font-semibold">Tariff</span>{" "}
+            to add HS codes.
+          </p>
+        ) : null}
+
         <section className="mb-4 rounded-2xl border border-gray-200 bg-gray-50 p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
             <input
@@ -347,12 +405,13 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
               className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm"
             />
             <select
-              value={category}
+              value={listView === "product_no_hs" ? "Products_Goods" : category}
+              disabled={listView === "product_no_hs"}
               onChange={(e) => {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm"
+              className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
             >
               <option value="all">All categories</option>
               <option value="Products_Goods">Products / Goods</option>
@@ -392,7 +451,7 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
           <section className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="text-sm font-semibold text-slate-900">Bulk CSV for one technical committee</div>
             <p className="mt-1 text-xs text-slate-600">
-              Choose a TC first. Template and import apply only to that TC (THC and TC are set automatically). Use export to download existing standards for the same TC.
+              Choose a TC first. Template and import apply only to that TC (SHS and TC are set automatically). Use export to download existing standards for the same TC.
             </p>
             <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-slate-600">
               <li>
@@ -483,7 +542,7 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
             <table className="min-w-[1600px] border-separate border-spacing-0">
               <thead className="bg-gray-50">
                 <tr>
-                  {["ARS #", "Title", "Category", "Status", "HS code heading", "HS code", "status", "Year", "THC", "TC", "Actions"].map((h) => {
+                  {["ARS #", "Title", "Category", "Status", "HS code heading", "HS code", "status", "Year", "SHS", "TC", "Actions"].map((h) => {
                     const isTitle = h === "Title";
                     return (
                       <th
@@ -521,7 +580,21 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
                 ) : (
                   (query.data?.items ?? []).map((row) => (
                     <tr key={row.id} className="border-b border-gray-200 last:border-b-0">
-                      <td className="px-3 py-2 text-sm font-semibold text-gray-900">{row.arsNumber}</td>
+                      <td className="px-3 py-2 text-sm font-semibold text-gray-900">
+                        {(() => {
+                          const isUnderDevelopmentArs =
+                            row.arsNumber.startsWith("UNDER-DEVELOPMENT-") || row.arsNumber.startsWith("DRAFT-");
+                          if (!isUnderDevelopmentArs) return row.arsNumber;
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{row.arsNumber}</span>
+                              <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                Under development
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="px-3 py-2 text-sm text-gray-700 min-w-[420px] w-[420px] max-w-[420px] whitespace-normal break-words">
                         {row.titleEn}
                       </td>
@@ -720,6 +793,10 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
               onChange={(next) => setCreateForm((prev) => ({ ...prev, ...next }))}
               fetchMode="admin"
             />
+            <p className="mt-2 text-xs text-gray-600">
+              Leave ARS Number empty for standards under development. A temporary under-development ARS will be generated automatically, and you
+              can update it later when the official ARS number is issued.
+            </p>
 
             <div className="mt-4 rounded-2xl border border-gray-200 bg-gray-50 p-4">
               <div className="flex items-center justify-between gap-3">
@@ -930,9 +1007,6 @@ export default function StandardsListClient({ role }: { role: AdminRole }) {
                   setCreateSaving(true);
                   setCreateError(null);
                   try {
-                    if (requiresHsMapping && createForm.hsMappings.length === 0) {
-                      throw new Error("Please add at least one HS mapping (required for Products / Goods standards).");
-                    }
                     const created = await createStandard(createForm);
                     setCreateOpen(false);
                     setCreateSuccessMsg("Standard created successfully.");

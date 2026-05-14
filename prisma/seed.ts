@@ -33,129 +33,130 @@ type Tc01HsMappingSeed = {
 };
 
 const thcSeeds: ThcSeed[] = [
-  { code: "THC 01", name: "Basic and General Standards", color: "bg-slate-500", description: "Foundational standards and general requirements across all sectors" },
-  { code: "THC 02", name: "Agriculture and Food Products", color: "bg-amber-500", description: "Standards for agricultural products, food safety, and food production" },
-  { code: "THC 03", name: "Building and Civil Engineering", color: "bg-blue-600", description: "Standards for construction, building materials, and civil infrastructure" },
-  { code: "THC 04", name: "Mechanical Engineering and Metallurgy", color: "bg-gray-600", description: "Standards for machinery, mechanical systems, and metal products" },
-  { code: "THC 05", name: "Chemistry and Chemical Engineering", color: "bg-purple-600", description: "Standards for chemical products, processes, and materials" },
-  { code: "THC 06", name: "Electrotechnology", color: "bg-yellow-600", description: "Standards for electrical and electronic systems, ICT, and related technologies" },
-  { code: "THC 07", name: "Leather and Textile Products", color: "bg-pink-600", description: "Standards for textiles, leather goods, and footwear" },
-  { code: "THC 08", name: "Transport and Communications", color: "bg-indigo-600", description: "Standards for transport services, automotive, and communications" },
-  { code: "THC 09", name: "Environmental Management", color: "bg-green-600", description: "Standards for environmental protection, sustainability, and occupational health" },
-  { code: "THC 10", name: "Energy and Natural Resources", color: "bg-emerald-600", description: "Standards for energy systems, mining, and natural resource management" },
-  { code: "THC 11", name: "Quality Management", color: "bg-teal-600", description: "Standards for quality assurance and management systems" },
-  { code: "THC 12", name: "Services", color: "bg-cyan-600", description: "Standards for various service sectors including tourism, finance, and healthcare" },
-  { code: "THC 13", name: "Traditional and Complementary Medicine", color: "bg-lime-600", description: "Standards for African traditional medicine and complementary therapies" },
-  { code: "THC 14", name: "Healthcare Technology", color: "bg-rose-600", description: "Standards for medical devices, pharmaceuticals, and healthcare equipment" },
-  { code: "THC 15", name: "Household Goods and Services", color: "bg-orange-500", description: "Standards for household products and domestic services" },
+  { code: "SHS 01", name: "Basic and General Standards", color: "bg-slate-500", description: "Foundational standards and general requirements across all sectors" },
+  { code: "SHS 02", name: "Agriculture and Food Products", color: "bg-amber-500", description: "Standards for agricultural products, food safety, and food production" },
+  { code: "SHS 03", name: "Building and Civil Engineering", color: "bg-blue-600", description: "Standards for construction, building materials, and civil infrastructure" },
+  { code: "SHS 04", name: "Mechanical Engineering and Metallurgy", color: "bg-gray-600", description: "Standards for machinery, mechanical systems, and metal products" },
+  { code: "SHS 05", name: "Chemistry and Chemical Engineering", color: "bg-purple-600", description: "Standards for chemical products, processes, and materials" },
+  { code: "SHS 06", name: "Electrotechnology", color: "bg-yellow-600", description: "Standards for electrical and electronic systems, ICT, and related technologies" },
+  { code: "SHS 07", name: "Leather and Textile Products", color: "bg-pink-600", description: "Standards for textiles, leather goods, and footwear" },
+  { code: "SHS 08", name: "Transport and Communications", color: "bg-indigo-600", description: "Standards for transport services, automotive, and communications" },
+  { code: "SHS 09", name: "Environmental Management", color: "bg-green-600", description: "Standards for environmental protection, sustainability, and occupational health" },
+  { code: "SHS 10", name: "Energy and Natural Resources", color: "bg-emerald-600", description: "Standards for energy systems, mining, and natural resource management" },
+  { code: "SHS 11", name: "Quality Management", color: "bg-teal-600", description: "Standards for quality assurance and management systems" },
+  { code: "SHS 12", name: "Services", color: "bg-cyan-600", description: "Standards for various service sectors including tourism, finance, and healthcare" },
+  { code: "SHS 13", name: "Traditional and Complementary Medicine", color: "bg-lime-600", description: "Standards for African traditional medicine and complementary therapies" },
+  { code: "SHS 14", name: "Healthcare Technology", color: "bg-rose-600", description: "Standards for medical devices, pharmaceuticals, and healthcare equipment" },
+  { code: "SHS 15", name: "Household Goods and Services", color: "bg-orange-500", description: "Standards for household products and domestic services" },
   { code: "CACO", name: "Conformity Assessment Committee", color: "bg-red-600", description: "Standards for conformity assessment, testing, and certification" },
   { code: "CC", name: "Consumer Committee", color: "bg-fuchsia-600", description: "Standards for consumer protection and product safety" },
-  { code: "SWG", name: "Specialized Working Groups", color: "bg-violet-600", description: "Specialized working groups for emerging topics" },
+  { code: "JTC", name: "JOINT TECHNICAL Committee", color: "bg-sky-600", description: "Joint technical committees for cross-sector energy and harmonization topics" },
+  { code: "SWG", name: "Specialized working groups", color: "bg-violet-600", description: "Specialized working groups for emerging topics" },
 ];
 
 const tcSeeds: TcSeed[] = [
-  { thcCode: "THC 01", code: "ARSO/TC 01", name: "Metrology", description: "Standards for measurement, calibration, and metrological traceability" },
+  { thcCode: "SHS 01", code: "ARSO/TC 01", name: "Metrology", description: "Standards for measurement, calibration, and metrological traceability" },
 
-  { thcCode: "THC 02", code: "ARSO/TC 02", name: "Apiculture and Pollination Services" },
-  { thcCode: "THC 02", code: "ARSO/TC 03", name: "Fish, Fisheries and Aquaculture" },
-  { thcCode: "THC 02", code: "ARSO/TC 04", name: "Milk and Milk Products" },
-  { thcCode: "THC 02", code: "ARSO/TC 05", name: "Horticulture" },
-  { thcCode: "THC 02", code: "ARSO/TC 06", name: "Coffee, Cocoa, Tea and Related Products" },
-  { thcCode: "THC 02", code: "ARSO/TC 07", name: "Meat, Poultry, Eggs and Related Products" },
-  { thcCode: "THC 02", code: "ARSO/TC 08", name: "Food Additives" },
-  { thcCode: "THC 02", code: "ARSO/TC 09", name: "Spices, Culinary Herbs and Condiments" },
-  { thcCode: "THC 02", code: "ARSO/TC 10", name: "Food Hygiene and Safety" },
-  { thcCode: "THC 02", code: "ARSO/TC 11", name: "Contaminants and Toxins in Food and Feed" },
-  { thcCode: "THC 02", code: "ARSO/TC 12", name: "Cereals, Pulses and Derived Products" },
-  { thcCode: "THC 02", code: "ARSO/TC 13", name: "Oilseeds, Edible Fats and Oils" },
-  { thcCode: "THC 02", code: "ARSO/TC 14", name: "Food Packaging and Labelling" },
-  { thcCode: "THC 02", code: "ARSO/TC 15", name: "Nutrition and Food for Special Dietary Needs" },
-  { thcCode: "THC 02", code: "ARSO/TC 16", name: "Sugar, Starch and Confectionery" },
-  { thcCode: "THC 02", code: "ARSO/TC 17", name: "Animal Feeding, Feeds and Feeding Stuffs" },
-  { thcCode: "THC 02", code: "ARSO/TC 18", name: "Alcoholic and Non-Alcoholic Beverages" },
-  { thcCode: "THC 02", code: "ARSO/TC 19", name: "Seed and Propagation Materials" },
-  { thcCode: "THC 02", code: "ARSO/TC 20", name: "Tobacco and Similar Products" },
-  { thcCode: "THC 02", code: "ARSO/TC 21", name: "Pesticide Residues" },
-  { thcCode: "THC 02", code: "ARSO/TC 22", name: "Agrochemicals" },
-  { thcCode: "THC 02", code: "ARSO/TC 23", name: "Live Animals" },
-  { thcCode: "THC 02", code: "ARSO/TC 63", name: "Drinking Water Supply and Sanitation Systems" },
-  { thcCode: "THC 02", code: "ARSO/TC 79", name: "Veterinary Drugs" },
-  { thcCode: "THC 02", code: "ARSO/TC 83", name: "Organic Agriculture and Biotechnology" },
-  { thcCode: "THC 02", code: "ARSO/TC 85", name: "Cannabis" },
-  { thcCode: "THC 02", code: "ARSO/PC 02", name: "Cassava Value Chain Products" },
-  { thcCode: "THC 02", code: "ARSO/PC 03", name: "Insects for Food, Feed and Derived Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 02", name: "Apiculture and Pollination Services" },
+  { thcCode: "SHS 02", code: "ARSO/TC 03", name: "Fish, Fisheries and Aquaculture" },
+  { thcCode: "SHS 02", code: "ARSO/TC 04", name: "Milk and Milk Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 05", name: "Horticulture" },
+  { thcCode: "SHS 02", code: "ARSO/TC 06", name: "Coffee, Cocoa, Tea and Related Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 07", name: "Meat, Poultry, Eggs and Related Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 08", name: "Food Additives" },
+  { thcCode: "SHS 02", code: "ARSO/TC 09", name: "Spices, Culinary Herbs and Condiments" },
+  { thcCode: "SHS 02", code: "ARSO/TC 10", name: "Food Hygiene and Safety" },
+  { thcCode: "SHS 02", code: "ARSO/TC 11", name: "Contaminants and Toxins in Food and Feed" },
+  { thcCode: "SHS 02", code: "ARSO/TC 12", name: "Cereals, Pulses and Derived Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 13", name: "Oilseeds, Edible Fats and Oils" },
+  { thcCode: "SHS 02", code: "ARSO/TC 14", name: "Food Packaging and Labelling" },
+  { thcCode: "SHS 02", code: "ARSO/TC 15", name: "Nutrition and Food for Special Dietary Needs" },
+  { thcCode: "SHS 02", code: "ARSO/TC 16", name: "Sugar, Starch and Confectionery" },
+  { thcCode: "SHS 02", code: "ARSO/TC 17", name: "Animal Feeding, Feeds and Feeding Stuffs" },
+  { thcCode: "SHS 02", code: "ARSO/TC 18", name: "Alcoholic and Non-Alcoholic Beverages" },
+  { thcCode: "SHS 02", code: "ARSO/TC 19", name: "Seed and Propagation Materials" },
+  { thcCode: "SHS 02", code: "ARSO/TC 20", name: "Tobacco and Similar Products" },
+  { thcCode: "SHS 02", code: "ARSO/TC 21", name: "Pesticide Residues" },
+  { thcCode: "SHS 02", code: "ARSO/TC 22", name: "Agrochemicals" },
+  { thcCode: "SHS 02", code: "ARSO/TC 23", name: "Live Animals" },
+  { thcCode: "SHS 02", code: "ARSO/TC 63", name: "Drinking Water Supply and Sanitation Systems" },
+  { thcCode: "SHS 02", code: "ARSO/TC 79", name: "Veterinary Drugs" },
+  { thcCode: "SHS 02", code: "ARSO/TC 83", name: "Organic Agriculture and Biotechnology" },
+  { thcCode: "SHS 02", code: "ARSO/TC 85", name: "Cannabis" },
+  { thcCode: "SHS 02", code: "ARSO/PC 02", name: "Cassava Value Chain Products" },
+  { thcCode: "SHS 02", code: "ARSO/PC 03", name: "Insects for Food, Feed and Derived Products" },
 
-  { thcCode: "THC 03", code: "ARSO/TC 24", name: "Wood and Timber Products" },
-  { thcCode: "THC 03", code: "ARSO/TC 25", name: "Flooring, Roofing and Wall Finishing" },
-  { thcCode: "THC 03", code: "ARSO/TC 26", name: "Built Environment" },
-  { thcCode: "THC 03", code: "ARSO/TC 27", name: "Pipes and Ducting Systems" },
-  { thcCode: "THC 03", code: "ARSO/TC 28", name: "Drainage Engineering" },
-  { thcCode: "THC 03", code: "ARSO/TC 29", name: "Road, Rail, Air and Water Transport Infrastructure" },
-  { thcCode: "THC 03", code: "ARSO/TC 30", name: "Building and Construction Materials" },
+  { thcCode: "SHS 03", code: "ARSO/TC 24", name: "Wood and Timber Products" },
+  { thcCode: "SHS 03", code: "ARSO/TC 25", name: "Flooring, Roofing and Wall Finishing" },
+  { thcCode: "SHS 03", code: "ARSO/TC 26", name: "Built Environment" },
+  { thcCode: "SHS 03", code: "ARSO/TC 27", name: "Pipes and Ducting Systems" },
+  { thcCode: "SHS 03", code: "ARSO/TC 28", name: "Drainage Engineering" },
+  { thcCode: "SHS 03", code: "ARSO/TC 29", name: "Road, Rail, Air and Water Transport Infrastructure" },
+  { thcCode: "SHS 03", code: "ARSO/TC 30", name: "Building and Construction Materials" },
 
-  { thcCode: "THC 04", code: "ARSO/TC 31", name: "Farm Implements and Machinery for Agriculture and Forestry" },
-  { thcCode: "THC 04", code: "ARSO/TC 32", name: "Household and Commercial Hardware, Appliances and Equipment" },
-  { thcCode: "THC 04", code: "ARSO/TC 33", name: "Manufacturing and Light Engineering" },
-  { thcCode: "THC 04", code: "ARSO/TC 34", name: "Iron, Steel and Other Metals" },
+  { thcCode: "SHS 04", code: "ARSO/TC 31", name: "Farm Implements and Machinery for Agriculture and Forestry" },
+  { thcCode: "SHS 04", code: "ARSO/TC 32", name: "Household and Commercial Hardware, Appliances and Equipment" },
+  { thcCode: "SHS 04", code: "ARSO/TC 33", name: "Manufacturing and Light Engineering" },
+  { thcCode: "SHS 04", code: "ARSO/TC 34", name: "Iron, Steel and Other Metals" },
 
-  { thcCode: "THC 05", code: "ARSO/TC 35", name: "Surface Active Agents" },
-  { thcCode: "THC 05", code: "ARSO/TC 36", name: "Paper and Paper Products" },
-  { thcCode: "THC 05", code: "ARSO/TC 37", name: "Petroleum and Petrochemical Products" },
-  { thcCode: "THC 05", code: "ARSO/TC 38", name: "Organic and Inorganic Chemicals" },
-  { thcCode: "THC 05", code: "ARSO/TC 39", name: "Paints, Varnishes and Related Products" },
-  { thcCode: "THC 05", code: "ARSO/TC 40", name: "Cosmetics and Personal Care Products" },
-  { thcCode: "THC 05", code: "ARSO/TC 41", name: "Plastics and Rubber Products" },
-  { thcCode: "THC 05", code: "ARSO/TC 42", name: "Industrial and Medical Gases" },
-  { thcCode: "THC 05", code: "ARSO/TC 43", name: "Scholastic Materials" },
-  { thcCode: "THC 05", code: "ARSO/TC 44", name: "Toys, Sports and Leisure Equipment" },
-  { thcCode: "THC 05", code: "ARSO/TC 45", name: "Foam Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 35", name: "Surface Active Agents" },
+  { thcCode: "SHS 05", code: "ARSO/TC 36", name: "Paper and Paper Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 37", name: "Petroleum and Petrochemical Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 38", name: "Organic and Inorganic Chemicals" },
+  { thcCode: "SHS 05", code: "ARSO/TC 39", name: "Paints, Varnishes and Related Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 40", name: "Cosmetics and Personal Care Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 41", name: "Plastics and Rubber Products" },
+  { thcCode: "SHS 05", code: "ARSO/TC 42", name: "Industrial and Medical Gases" },
+  { thcCode: "SHS 05", code: "ARSO/TC 43", name: "Scholastic Materials" },
+  { thcCode: "SHS 05", code: "ARSO/TC 44", name: "Toys, Sports and Leisure Equipment" },
+  { thcCode: "SHS 05", code: "ARSO/TC 45", name: "Foam Products" },
 
-  { thcCode: "THC 06", code: "ARSO/TC 46", name: "Information Technology" },
-  { thcCode: "THC 06", code: "ARSO/TC 47", name: "Small Electrical Power Technologies" },
-  { thcCode: "THC 06", code: "ARSO/TC 48", name: "Electrical Installations, Accessories and Safety Regulations" },
-  { thcCode: "THC 06", code: "ARSO/TC 49", name: "Electrical Cables, Overhead Conductors and Overhead Lines" },
-  { thcCode: "THC 06", code: "ARSO/TC 50", name: "Electrical Machines and Equipment" },
-  { thcCode: "THC 06", code: "ARSO/TC 51", name: "Switchgear, Controlgear, Generation, Transmission and Distribution Equipment" },
-  { thcCode: "THC 06", code: "ARSO/TC 52", name: "Lamps, Related Accessories and Illumination Engineering" },
-  { thcCode: "THC 06", code: "ARSO/PC 04", name: "ICT Disability Access" },
+  { thcCode: "SHS 06", code: "ARSO/TC 46", name: "Information Technology" },
+  { thcCode: "SHS 06", code: "ARSO/TC 47", name: "Small Electrical Power Technologies" },
+  { thcCode: "SHS 06", code: "ARSO/TC 48", name: "Electrical Installations, Accessories and Safety Regulations" },
+  { thcCode: "SHS 06", code: "ARSO/TC 49", name: "Electrical Cables, Overhead Conductors and Overhead Lines" },
+  { thcCode: "SHS 06", code: "ARSO/TC 50", name: "Electrical Machines and Equipment" },
+  { thcCode: "SHS 06", code: "ARSO/TC 51", name: "Switchgear, Controlgear, Generation, Transmission and Distribution Equipment" },
+  { thcCode: "SHS 06", code: "ARSO/TC 52", name: "Lamps, Related Accessories and Illumination Engineering" },
+  { thcCode: "SHS 06", code: "ARSO/PC 04", name: "ICT Disability Access" },
 
-  { thcCode: "THC 07", code: "ARSO/TC 53", name: "Textiles, Textile Products and Accessories" },
-  { thcCode: "THC 07", code: "ARSO/TC 54", name: "Leather, Leather Products and Accessories" },
-  { thcCode: "THC 07", code: "ARSO/TC 55", name: "Footwear and Accessories" },
+  { thcCode: "SHS 07", code: "ARSO/TC 53", name: "Textiles, Textile Products and Accessories" },
+  { thcCode: "SHS 07", code: "ARSO/TC 54", name: "Leather, Leather Products and Accessories" },
+  { thcCode: "SHS 07", code: "ARSO/TC 55", name: "Footwear and Accessories" },
 
-  { thcCode: "THC 08", code: "ARSO/TC 56", name: "Transport Services" },
-  { thcCode: "THC 08", code: "ARSO/TC 57", name: "Transportation of Dangerous Goods" },
-  { thcCode: "THC 08", code: "ARSO/TC 58", name: "Packaging and Freight Containers" },
-  { thcCode: "THC 08", code: "ARSO/TC 59", name: "Automotive Technology and Engineering" },
-  { thcCode: "THC 08", code: "ARSO/TC 60", name: "Ships and Boats" },
+  { thcCode: "SHS 08", code: "ARSO/TC 56", name: "Transport Services" },
+  { thcCode: "SHS 08", code: "ARSO/TC 57", name: "Transportation of Dangerous Goods" },
+  { thcCode: "SHS 08", code: "ARSO/TC 58", name: "Packaging and Freight Containers" },
+  { thcCode: "SHS 08", code: "ARSO/TC 59", name: "Automotive Technology and Engineering" },
+  { thcCode: "SHS 08", code: "ARSO/TC 60", name: "Ships and Boats" },
 
-  { thcCode: "THC 09", code: "ARSO/TC 61", name: "Eco-labelling, Sustainability and Resilient Systems" },
-  { thcCode: "THC 09", code: "ARSO/TC 62", name: "Societal Security (Disaster and Emergency Management)" },
-  { thcCode: "THC 09", code: "ARSO/TC 64", name: "Environmental Protection" },
-  { thcCode: "THC 09", code: "ARSO/TC 65", name: "Occupational Health and Safety" },
-  { thcCode: "THC 09", code: "ARSO/TC 66", name: "Air Quality and Emissions" },
+  { thcCode: "SHS 09", code: "ARSO/TC 61", name: "Eco-labelling, Sustainability and Resilient Systems" },
+  { thcCode: "SHS 09", code: "ARSO/TC 62", name: "Societal Security (Disaster and Emergency Management)" },
+  { thcCode: "SHS 09", code: "ARSO/TC 64", name: "Environmental Protection" },
+  { thcCode: "SHS 09", code: "ARSO/TC 65", name: "Occupational Health and Safety" },
+  { thcCode: "SHS 09", code: "ARSO/TC 66", name: "Air Quality and Emissions" },
 
-  { thcCode: "THC 10", code: "ARSO/TC 67", name: "Equipment for Petroleum, Petrochemical and Natural Gas Systems" },
-  { thcCode: "THC 10", code: "ARSO/TC 68", name: "Bioenergy and Biogas" },
-  { thcCode: "THC 10", code: "ARSO/TC 69", name: "Mining and Mineral Beneficiation" },
-  { thcCode: "THC 10", code: "ARSO/TC 70", name: "Solar Thermal Systems and Equipment" },
-  { thcCode: "THC 10", code: "ARSO/TC 71", name: "Energy Management and Energy Efficiency" },
+  { thcCode: "SHS 10", code: "ARSO/TC 67", name: "Equipment for Petroleum, Petrochemical and Natural Gas Systems" },
+  { thcCode: "SHS 10", code: "ARSO/TC 68", name: "Bioenergy and Biogas" },
+  { thcCode: "SHS 10", code: "ARSO/TC 69", name: "Mining and Mineral Beneficiation" },
+  { thcCode: "SHS 10", code: "ARSO/TC 70", name: "Solar Thermal Systems and Equipment" },
+  { thcCode: "SHS 10", code: "ARSO/TC 71", name: "Energy Management and Energy Efficiency" },
 
-  { thcCode: "THC 11", code: "ARSO/TC 81", name: "Quality Management and Quality Assurance" },
+  { thcCode: "SHS 11", code: "ARSO/TC 81", name: "Quality Management and Quality Assurance" },
 
-  { thcCode: "THC 12", code: "ARSO/TC 72", name: "Cosmetology and Wellness" },
-  { thcCode: "THC 12", code: "ARSO/TC 73", name: "Financial Services" },
-  { thcCode: "THC 12", code: "ARSO/TC 74", name: "Healthcare Services" },
-  { thcCode: "THC 12", code: "ARSO/TC 75", name: "Building and Construction Services" },
-  { thcCode: "THC 12", code: "ARSO/TC 76", name: "Tourism and Related Services" },
-  { thcCode: "THC 12", code: "ARSO/TC 77", name: "Creative Economy" },
-  { thcCode: "THC 12", code: "ARSO/TC 84", name: "Risk Management" },
-  { thcCode: "THC 12", code: "ARSO/PC 01", name: "Research Management" },
+  { thcCode: "SHS 12", code: "ARSO/TC 72", name: "Cosmetology and Wellness" },
+  { thcCode: "SHS 12", code: "ARSO/TC 73", name: "Financial Services" },
+  { thcCode: "SHS 12", code: "ARSO/TC 74", name: "Healthcare Services" },
+  { thcCode: "SHS 12", code: "ARSO/TC 75", name: "Building and Construction Services" },
+  { thcCode: "SHS 12", code: "ARSO/TC 76", name: "Tourism and Related Services" },
+  { thcCode: "SHS 12", code: "ARSO/TC 77", name: "Creative Economy" },
+  { thcCode: "SHS 12", code: "ARSO/TC 84", name: "Risk Management" },
+  { thcCode: "SHS 12", code: "ARSO/PC 01", name: "Research Management" },
 
-  { thcCode: "THC 13", code: "ARSO/TC 82", name: "African Traditional Medicine" },
+  { thcCode: "SHS 13", code: "ARSO/TC 82", name: "African Traditional Medicine" },
 
-  { thcCode: "THC 14", code: "ARSO/TC 78", name: "Medical Devices and Equipment" },
-  { thcCode: "THC 14", code: "ARSO/TC 80", name: "Pharmaceuticals and Medicinal Products" },
+  { thcCode: "SHS 14", code: "ARSO/TC 78", name: "Medical Devices and Equipment" },
+  { thcCode: "SHS 14", code: "ARSO/TC 80", name: "Pharmaceuticals and Medicinal Products" },
 
   { thcCode: "CACO", code: "ARSO CACO/SC 01", name: "Standards Implementation" },
   { thcCode: "CACO", code: "ARSO CACO/SC 02", name: "Technical Regulations" },
@@ -165,14 +166,14 @@ const tcSeeds: TcSeed[] = [
   { thcCode: "SWG", code: "ARSO/SWG 04", name: "Gender Mainstreaming" },
   { thcCode: "SWG", code: "ARSO/SWG 05", name: "Body Measurements and Fashion" },
 
-  { thcCode: "SWG", code: "ARSO/AFSEC JTC 01", name: "Renewable Energy" },
-  { thcCode: "SWG", code: "ARSO/AFSEC JSC 01-1", name: "Solar Photovoltaics" },
-  { thcCode: "SWG", code: "ARSO/AFSEC JSC 01-2", name: "Hydropower" },
-  { thcCode: "SWG", code: "ARSO/AFSEC JSC 01-3", name: "Windpower" },
+  { thcCode: "JTC", code: "ARSO/AFSEC JTC 01", name: "Renewable Energy" },
+  { thcCode: "JTC", code: "ARSO/AFSEC JSC 01-1", name: "Solar Photovoltaics" },
+  { thcCode: "JTC", code: "ARSO/AFSEC JSC 01-2", name: "Hydropower" },
+  { thcCode: "JTC", code: "ARSO/AFSEC JSC 01-3", name: "Windpower" },
 ];
 
-const tc01MetrologyRaw = `
-Products (Goods) (65)
+const tc01MetrologyRaw = ``;
+/*
 ARS 6:1986(E), Writing paper and certain classes of printed matter — Trimmed sizes — A series
 ARS 6:1986(F), Papiers d'écriture et certaines catégories d'imprimes Formats finis — Séries A
 ARS 7:1986(E), Unprocessed writing and printing paper — Method of expression of dimensions and directions of manufacture
@@ -431,7 +432,7 @@ ARS 645:1991(E), ARS/ISO system of limits and fits — Part II : Inspection of p
 ARS 645:1991(F), Système ARS/ISO de tolérances et d'ajustements — Partie II: Vérification des pièces lisses (ARS/ISO 1938-1:2015)
 ARS 692:1991E), Statistics — Vocabulary and symbols
 ARS 692:1991(F), Statistique — Vocabulaire et symboles
-`;
+*/
 
 function normalizeCategoryHeader(line: string): StandardCategoryKey | null {
   if (line.startsWith("Products (Goods)")) return "Products_Goods";
@@ -499,60 +500,7 @@ function parseTc01MetrologyStandards(raw: string): ParsedStandardSeed[] {
   }));
 }
 
-const tc01HsMappingSeeds: Tc01HsMappingSeed[] = [
-  { arsNumber: "ARS 6:1986", hsCodes: ["4802.69.00"], unit: "kg" },
-  { arsNumber: "ARS 7:1986", hsCodes: ["4802.58.00"], unit: "kg" },
-  { arsNumber: "ARS 8:1986", hsCodes: ["4817.30.00"], unit: "kg" },
-  { arsNumber: "ARS 9:1986", hsCodes: ["4909.00.00"], unit: "kg" },
-  { arsNumber: "ARS 10:1986", hsCodes: ["4811.41.10"], unit: "kg" },
-  { arsNumber: "ARS 11:1986", hsCodes: ["4817.30.00"], unit: "kg" },
-  { arsNumber: "ARS 12:1986", hsCodes: ["4909.00.00"], unit: "kg" },
-  { arsNumber: "ARS 13:1986", hsCodes: ["4802.69.00"], unit: "kg" },
-  { arsNumber: "ARS 14:1986", hsCodes: ["4802.69.00"], unit: "kg" },
-  { arsNumber: "ARS 16:1986", hsCodes: ["4802.69.00"], unit: "kg" },
-  { arsNumber: "ARS 17:1986", hsCodes: ["4820.90.00"], unit: "kg" },
-  { arsNumber: "ARS 18:1986", hsCodes: ["4820.90.00"], unit: "kg" },
-  { arsNumber: "ARS 19:1986", hsCodes: ["4820.90.00"], unit: "kg" },
-  { arsNumber: "ARS 20:1986", hsCodes: ["4802.69.00", "4706.10.00"], unit: "kg" },
-  { arsNumber: "ARS 25:1986", hsCodes: ["6403.99.00"], unit: "pairs" },
-  { arsNumber: "ARS 26:1986", hsCodes: ["6403.99.00"], unit: "pairs" },
-  { arsNumber: "ARS 27:1986", hsCodes: ["6201-6217"], unit: "pieces / kg" },
-  { arsNumber: "ARS 79:1985", hsCodes: ["4802.69.00"], unit: "kg" },
-  { arsNumber: "ARS 157-1:1990", hsCodes: ["4819.30.00"], unit: "kg" },
-  { arsNumber: "ARS 158-1:1989", hsCodes: ["4819.30.00"], unit: "kg" },
-  { arsNumber: "ARS 159-1:1990", hsCodes: ["4819.30.00"], unit: "kg" },
-  { arsNumber: "ARS 299:1985", hsCodes: ["9028.20.00"], unit: "u" },
-  { arsNumber: "ARS 300:1990", hsCodes: ["9028.20.00", "8413.81.00"], unit: "u" },
-  { arsNumber: "ARS 301:1985", hsCodes: ["9028.90.00"], unit: "kg / u" },
-  { arsNumber: "ARS 302:1985", hsCodes: ["9028.20.00"], unit: "u" },
-  { arsNumber: "ARS 303:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 304:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 305:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 306:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 561:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 563:1990", hsCodes: ["8423.90.00"], unit: "kg" },
-  { arsNumber: "ARS 565:1988", hsCodes: ["9028.10.00"], unit: "u" },
-  { arsNumber: "ARS 566:1988", hsCodes: ["9028.10.00"], unit: "u" },
-  { arsNumber: "ARS 567:1988", hsCodes: ["9028.10.00"], unit: "u" },
-  { arsNumber: "ARS 568:1990", hsCodes: ["4416.00.00"], unit: "u" },
-  { arsNumber: "ARS 571:1990", hsCodes: ["9017.30.00"], unit: "u" },
-  { arsNumber: "ARS 572:1990", hsCodes: ["9017.30.00"], unit: "u" },
-  { arsNumber: "ARS 573:1990", hsCodes: ["9017.30.00"], unit: "u" },
-  { arsNumber: "ARS 574:1990", hsCodes: ["9017.30.00"], unit: "u" },
-  { arsNumber: "ARS 575:1988", hsCodes: ["9028.30.00"], unit: "u" },
-  { arsNumber: "ARS 580:1989", hsCodes: ["8423.82.00"], unit: "u" },
-  { arsNumber: "ARS 583:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 584:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 585:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 586:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 587:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 588:1989", hsCodes: ["9025.11.00", "9025.19.00"], unit: "u" },
-  { arsNumber: "ARS 589-1:1989", hsCodes: ["9027.80.00"], unit: "u" },
-  { arsNumber: "ARS 589-2:1989", hsCodes: ["9027.80.00"], unit: "u" },
-  { arsNumber: "ARS 646-1:1991", hsCodes: ["9031.80.00"], unit: "u" },
-  { arsNumber: "ARS 646-2:1991", hsCodes: ["9031.80.00"], unit: "u" },
-  { arsNumber: "ARS 648:1991", hsCodes: ["9027.80.00"], unit: "u" },
-];
+const tc01HsMappingSeeds: Tc01HsMappingSeed[] = [];
 
 function hsHeadingFromCode(hsCode: string): string | null {
   const digits = hsCode.replace(/\D/g, "");
@@ -602,7 +550,7 @@ async function main() {
     for (const tc of tcSeeds) {
       const parent = thcByCode.get(tc.thcCode);
       if (!parent) {
-        throw new Error(`Missing parent THC for TC ${tc.code} (thcCode=${tc.thcCode}).`);
+        throw new Error(`Missing parent SHS for TC ${tc.code} (thcCode=${tc.thcCode}).`);
       }
       await tx.technicalCommittee.upsert({
         where: { code: tc.code },
@@ -633,7 +581,7 @@ async function main() {
       await tx.standard.upsert({
         where: { arsNumber: s.arsNumber },
         update: {
-          titleEn: s.titleEn,
+          titleEn: s.titleEn ?? s.arsNumber,
           titleFr: s.titleFr,
           category: s.category,
           year: s.year,
@@ -643,7 +591,7 @@ async function main() {
         },
         create: {
           arsNumber: s.arsNumber,
-          titleEn: s.titleEn,
+          titleEn: s.titleEn ?? s.arsNumber,
           titleFr: s.titleFr,
           category: s.category,
           year: s.year,
@@ -730,7 +678,7 @@ async function main() {
     }),
   ]);
 
-  const expectedThcCount = 18;
+  const expectedThcCount = 19;
   const tcWithParentCount = await prisma.technicalCommittee.count({
     where: {
       thc: {
@@ -746,15 +694,15 @@ async function main() {
   // eslint-disable-next-line no-console
   console.log("Seed verification:");
   // eslint-disable-next-line no-console
-  console.log(`- THCs created: ${thcCount} (expected ${expectedThcCount})`);
+  console.log(`- SHS groups created: ${thcCount} (expected ${expectedThcCount})`);
   // eslint-disable-next-line no-console
   console.log(`- Technical Committees created: ${tcCount}`);
   // eslint-disable-next-line no-console
-  console.log(`- Technical Committees linked to seeded THCs: ${tcWithParentCount}`);
+  console.log(`- Technical Committees linked to seeded SHS groups: ${tcWithParentCount}`);
   // eslint-disable-next-line no-console
   console.log(`- Orphan Technical Committees: ${orphanTcCount}`);
   // eslint-disable-next-line no-console
-  console.log(`- THC descriptions persisted: ${thcSeeds.length}`);
+  console.log(`- SHS descriptions persisted: ${thcSeeds.length}`);
   // eslint-disable-next-line no-console
   console.log(`- ARSO/TC 01 standards seeded: ${tc01StandardCount}`);
   // eslint-disable-next-line no-console

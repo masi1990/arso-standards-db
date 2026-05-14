@@ -20,21 +20,6 @@ services:
     networks:
       - arso_net
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    networks:
-      - arso_net
-
   # Development profile: bind mounts + dev commands
   backend-dev:
     profiles: ["dev"]
@@ -48,16 +33,13 @@ services:
     environment:
       NODE_ENV: development
       PORT: "8000"
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:8079/arso_standards?schema=public}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/arso_standards?schema=public}
     volumes:
       - ./backend:/app/backend
       - ./prisma:/app/prisma
       - backend_node_modules:/app/backend/node_modules
     depends_on:
       db:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
@@ -108,12 +90,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "8000"
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:8079/arso_standards?schema=public}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/arso_standards?schema=public}
     depends_on:
       db:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
@@ -154,7 +133,5 @@ networks:
 
 volumes:
   postgres_data:
-  redis_data:
   backend_node_modules:
   frontend_node_modules:
-

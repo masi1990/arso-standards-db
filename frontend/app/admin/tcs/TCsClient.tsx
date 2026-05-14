@@ -69,6 +69,23 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return raw as T;
 }
 
+/** SHS (THC) rows only — rejects technical-committee list shapes (they carry `thcId`). */
+function parseThcPicklist(raw: unknown): THCOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: THCOption[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    if ("thcId" in o) continue;
+    const id = typeof o.id === "string" ? o.id : "";
+    const code = typeof o.code === "string" ? o.code : "";
+    const name = typeof o.name === "string" ? o.name : "";
+    if (!id || !code) continue;
+    out.push({ id, code, name });
+  }
+  return out;
+}
+
 export default function TCsClient({ role }: { role: AdminRole }) {
   const queryClient = useQueryClient();
   const canEdit = role === "SUPER_ADMIN";
@@ -77,9 +94,13 @@ export default function TCsClient({ role }: { role: AdminRole }) {
   const [deleteId, setDeleteId] = React.useState<string | null>(null);
 
   const thcsQuery = useQuery<THCOption[], Error>({
-    queryKey: ["adminTHCsOptions"],
+    // Distinct from ["adminTCs"] and ["adminTHCs"] so this never shares cache with committee lists.
+    queryKey: ["adminShsPicklist", "tcManagementModal"],
     staleTime: 30_000,
-    queryFn: () => fetchJson<THCOption[]>("/api/admin/thcs?includeStats=false"),
+    queryFn: async () => {
+      const raw = await fetchJson<unknown>("/api/admin/thcs?includeStats=false");
+      return parseThcPicklist(raw);
+    },
   });
 
   const tcsQuery = useQuery<TCRow[], Error>({
@@ -141,6 +162,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adminTCs"] });
       void queryClient.invalidateQueries({ queryKey: ["adminTHCs"] });
+      void queryClient.invalidateQueries({ queryKey: ["adminShsPicklist"] });
       setModal({ open: false, tcId: null });
     },
   });
@@ -159,6 +181,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adminTCs"] });
       void queryClient.invalidateQueries({ queryKey: ["adminTHCs"] });
+      void queryClient.invalidateQueries({ queryKey: ["adminShsPicklist"] });
       setModal({ open: false, tcId: null });
     },
   });
@@ -168,6 +191,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adminTCs"] });
       void queryClient.invalidateQueries({ queryKey: ["adminTHCs"] });
+      void queryClient.invalidateQueries({ queryKey: ["adminShsPicklist"] });
       setDeleteId(null);
     },
   });
@@ -193,8 +217,21 @@ export default function TCsClient({ role }: { role: AdminRole }) {
     },
   });
 
-  const thcs = thcsQuery.data ?? [];
-  const rows = tcsQuery.data ?? [];
+  const rows = React.useMemo(() => tcsQuery.data ?? [], [tcsQuery.data]);
+
+  /** Prefer GET /api/admin/thcs; if that payload is wrong/empty, derive distinct SHS from loaded TC rows. */
+  const shsOptions = React.useMemo(() => {
+    const fromApi = thcsQuery.data ?? [];
+    if (fromApi.length > 0) {
+      return fromApi.slice().sort((a, b) => a.code.localeCompare(b.code, undefined, { sensitivity: "base" }));
+    }
+    const map = new Map<string, THCOption>();
+    for (const row of rows) {
+      const th = row.thc;
+      if (th?.id) map.set(th.id, { id: th.id, code: th.code, name: th.name });
+    }
+    return [...map.values()].sort((a, b) => a.code.localeCompare(b.code, undefined, { sensitivity: "base" }));
+  }, [thcsQuery.data, rows]);
 
   return (
     <main className="min-h-screen">
@@ -203,7 +240,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
           <div>
             <div className="text-xs font-semibold tracking-wide text-gray-500">Admin</div>
             <h1 className="mt-2 text-2xl font-semibold text-gray-900">TC Management</h1>
-            <p className="mt-1 text-sm text-gray-600">Create, update, and delete technical committees under each THC.</p>
+            <p className="mt-1 text-sm text-gray-600">Create, update, and delete technical committees under each SHS.</p>
           </div>
           <div className="flex items-center gap-2">
             {!canEdit ? (
@@ -225,13 +262,18 @@ export default function TCsClient({ role }: { role: AdminRole }) {
         {tcsQuery.error ? (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tcsQuery.error.message}</div>
         ) : null}
+        {thcsQuery.error ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Could not load the SHS list ({thcsQuery.error.message}). The SHS field may use data from committees already on this page.
+          </div>
+        ) : null}
 
         {!tcsQuery.isLoading && !tcsQuery.error ? (
           <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table className="min-w-full border-separate border-spacing-0">
               <thead className="bg-gray-50">
                 <tr>
-                  {["Code", "Name", "THC", "Standards", "Actions"].map((h) => (
+                  {["Code", "Name", "SHS", "Standards", "Actions"].map((h) => (
                     <th key={h} className="border-b border-gray-200 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                       {h}
                     </th>
@@ -329,7 +371,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600" htmlFor="tc-thc">
-                  THC
+                  SHS
                 </label>
                 <select
                   id="tc-thc"
@@ -338,15 +380,15 @@ export default function TCsClient({ role }: { role: AdminRole }) {
                   disabled={!canEdit}
                   className="mt-1 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
                 >
-                  <option value="">Select THC…</option>
-                  {thcs.map((t) => (
+                  <option value="">Select SHS…</option>
+                  {shsOptions.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.code} — {t.name}
                     </option>
                   ))}
                 </select>
                 {modal.tcId && canEdit ? (
-                  <div className="mt-1 text-[11px] text-gray-500">You can move this TC to another THC by changing the selection and saving.</div>
+                  <div className="mt-1 text-[11px] text-gray-500">You can move this TC to another SHS by changing the selection and saving.</div>
                 ) : null}
               </div>
               <div>
@@ -502,7 +544,7 @@ export default function TCsClient({ role }: { role: AdminRole }) {
           <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg">
             <h2 className="text-lg font-semibold text-gray-900">Delete technical committee?</h2>
             <p className="mt-2 text-sm text-gray-600">
-              Standards linked to this TC will have their TC unassigned (they remain under the same THC). This cannot be undone.
+              Standards linked to this TC will have their TC unassigned (they remain under the same SHS). This cannot be undone.
             </p>
             {deleteMutation.error ? (
               <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{deleteMutation.error.message}</div>

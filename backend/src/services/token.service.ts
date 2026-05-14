@@ -1,12 +1,10 @@
 import { createHmac, randomBytes } from "node:crypto";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import nodemailer from "nodemailer";
-import { type createClient } from "redis";
 import type { PrismaClient, PublicSessionToken, PublicUser } from "@prisma/client";
 
 import { encrypt } from "../lib/encryption.js";
-
-type RedisClient = ReturnType<typeof createClient>;
+import type { MemoryKv } from "../lib/memoryKv.js";
 
 export type CreateTokenResult = {
   user: Pick<PublicUser, "id" | "emailHash" | "createdAt">;
@@ -36,7 +34,7 @@ const TOKEN_VALIDITY_MS = 3 * 86_400_000; // 3 days
 
 export type TokenServiceOptions = {
   prisma: PrismaClient;
-  redis: RedisClient;
+  kv: MemoryKv;
 };
 
 class ServiceError extends Error {
@@ -90,11 +88,11 @@ function parseDurationToMs(input: string, fallbackMs: number): number {
 
 export class TokenService {
   private prisma: PrismaClient;
-  private redis: RedisClient;
+  private kv: MemoryKv;
 
   constructor(opts: TokenServiceOptions) {
     this.prisma = opts.prisma;
-    this.redis = opts.redis;
+    this.kv = opts.kv;
   }
 
   /**
@@ -321,9 +319,9 @@ export class TokenService {
     if (!Number.isFinite(windowSeconds) || !Number.isFinite(max)) return;
 
     const key = `rl:token:${ipAddress}`;
-    const count = await this.redis.incr(key);
+    const count = await this.kv.incr(key);
     if (count === 1) {
-      await this.redis.expire(key, windowSeconds);
+      await this.kv.expire(key, windowSeconds);
     }
     if (count > max) {
       throw new ServiceError(429, "Too many requests", "RATE_LIMITED", { windowSeconds, max });

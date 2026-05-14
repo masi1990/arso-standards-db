@@ -14,7 +14,12 @@ type THCItem = {
   tcCode?: string | null;
   tcName?: string | null;
   tcCount: number;
+  /** All standards with this SHS (`Standard.thcId`). */
   standardCount: number;
+  /** Standards whose `tcId` points to a TC under this same SHS (sums with TC rows when data is consistent). */
+  standardCountUnderTcs: number;
+  /** `standardCount` minus linked-to-TC count: no TC, or TC not under this SHS. */
+  standardCountNotUnderTcs: number;
   verificationProgress: {
     verifiedStandards: number;
     totalStandards: number;
@@ -414,8 +419,8 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
         <div className="mx-auto w-full max-w-7xl px-4 py-10">
           <div className="rounded-3xl border border-gray-200 bg-white p-6 sm:p-8">
             <div className="text-xs font-semibold tracking-wide text-gray-500">Admin</div>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-900">THC Management</h1>
-            <div className="mt-4 text-sm text-gray-700">Loading THC data…</div>
+            <h1 className="mt-2 text-2xl font-semibold text-gray-900">SHS Management</h1>
+            <div className="mt-4 text-sm text-gray-700">Loading SHS data…</div>
           </div>
         </div>
       </main>
@@ -427,7 +432,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
       <main className="min-h-screen" id="main">
         <div className="mx-auto w-full max-w-7xl px-4 py-10">
           <div className="rounded-3xl border border-red-200 bg-red-50 p-6 sm:p-8 text-red-800">
-            {thcsQuery.error?.message ?? tcsQuery.error?.message ?? "Failed to load THC/TC data."}
+            {thcsQuery.error?.message ?? tcsQuery.error?.message ?? "Failed to load SHS/TC data."}
           </div>
         </div>
       </main>
@@ -443,8 +448,8 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
           <div className="flex items-end justify-between gap-3">
             <div>
               <div className="text-xs font-semibold tracking-wide text-gray-500">Admin</div>
-              <h1 className="mt-2 text-2xl font-semibold text-gray-900">THC Management</h1>
-              <div className="mt-1 text-sm text-gray-600">Expand a THC to manage technical committees and assigned TC managers.</div>
+              <h1 className="mt-2 text-2xl font-semibold text-gray-900">SHS Management</h1>
+              <div className="mt-1 text-sm text-gray-600">Expand an SHS (Standards Harmonisation Sector) to manage technical committees and assigned TC managers.</div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {!canEdit ? (
@@ -456,7 +461,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                   onClick={() => setCreateThcOpen(true)}
                   className="rounded-xl border border-slate-600 bg-slate-700 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-600"
                 >
-                  Create THC
+                  Create SHS
                 </button>
               ) : null}
             </div>
@@ -487,9 +492,30 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600">
                         <span className="rounded-xl border border-gray-200 bg-white px-2 py-1">TC count: {thc.tcCount}</span>
-                        <span className="rounded-xl border border-gray-200 bg-white px-2 py-1">Standard count: {thc.standardCount}</span>
+                        <span className="rounded-xl border border-gray-200 bg-white px-2 py-1">
+                          Standards (SHS): {thc.standardCount}
+                          {thc.standardCount > 0 ? (
+                            <>
+                              {" "}
+                              · under TCs: {thc.standardCountUnderTcs ?? 0}
+                              {(thc.standardCountNotUnderTcs ?? 0) > 0 ? (
+                                <span className="text-amber-800">
+                                  {" "}
+                                  · not linked to a TC: {thc.standardCountNotUnderTcs}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </span>
                         <span className="rounded-xl border border-gray-200 bg-white px-2 py-1">Pending verifications: {pending}</span>
                       </div>
+                      {(thc.standardCountUnderTcs ?? 0) > 0 &&
+                      tcs.reduce((s, tc) => s + tc.standardCount, 0) !== (thc.standardCountUnderTcs ?? 0) ? (
+                        <div className="mt-1 text-[11px] text-amber-800">
+                          TC rows sum to {tcs.reduce((s, tc) => s + tc.standardCount, 0)} standards; “under TCs” is{" "}
+                          {thc.standardCountUnderTcs}. If this differs, some standards may reference a TC outside this SHS.
+                        </div>
+                      ) : null}
                       <div className="mt-2">
                         <div className="text-[11px] font-semibold text-gray-600">Verification progress</div>
                         <div className="mt-1 h-2 w-full max-w-md overflow-hidden rounded-full bg-gray-200">
@@ -554,7 +580,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                         </div>
                         <div className="space-y-2">
                           {tcs.length === 0 ? (
-                            <div className="text-sm text-gray-600">No technical committees under this THC.</div>
+                            <div className="text-sm text-gray-600">No technical committees under this SHS.</div>
                           ) : (
                             tcs.map((tc) => (
                               <div key={tc.id} className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
@@ -684,7 +710,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
 
       <Modal
         open={!!thcEditId}
-        title="Edit THC"
+        title="Edit SHS"
         onClose={() => setThcEditId(null)}
         footer={
           <div className="flex justify-end gap-2">
@@ -715,13 +741,13 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                 !canEdit ? "border border-gray-200 bg-white text-gray-400 cursor-not-allowed" : "bg-slate-700 text-white hover:bg-slate-600",
               )}
             >
-              {thcUpdateMutation.isPending ? "Saving…" : "Save THC"}
+              {thcUpdateMutation.isPending ? "Saving…" : "Save SHS"}
             </button>
           </div>
         }
       >
         {!editingTHC ? (
-          <div className="text-sm text-gray-700">Loading THC…</div>
+          <div className="text-sm text-gray-700">Loading SHS…</div>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -894,7 +920,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
 
           <div>
             <label className="text-xs font-semibold text-gray-600" htmlFor="tc-thc">
-              THC
+              SHS
             </label>
             <select
               id="tc-thc"
@@ -906,14 +932,14 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                 tcModal.tcId ? "text-gray-500" : "text-gray-900",
               )}
             >
-              <option value="">Select THC…</option>
+              <option value="">Select SHS…</option>
               {thcs.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.code} - {t.name}
                 </option>
               ))}
             </select>
-            {tcModal.tcId ? <div className="mt-1 text-[11px] text-gray-500">THC cannot be changed in this edit flow (unless backend update route includes thcId).</div> : null}
+            {tcModal.tcId ? <div className="mt-1 text-[11px] text-gray-500">SHS cannot be changed in this edit flow (unless backend update route includes thcId).</div> : null}
           </div>
 
           <div>
@@ -939,7 +965,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
 
       <Modal
         open={createThcOpen}
-        title="Create THC"
+        title="Create SHS"
         onClose={() => setCreateThcOpen(false)}
         footer={
           <div className="flex justify-end gap-2">
@@ -970,7 +996,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                   : "bg-slate-700 text-white hover:bg-slate-600",
               )}
             >
-              {thcCreateMutation.isPending ? "Creating…" : "Create THC"}
+              {thcCreateMutation.isPending ? "Creating…" : "Create SHS"}
             </button>
           </div>
         }
@@ -987,7 +1013,7 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
                 onChange={(e) => setCreateThcForm((p) => ({ ...p, code: e.target.value }))}
                 className={cn("mt-1 w-full rounded-xl border bg-gray-50 px-3 py-2 text-sm", thcDuplicateCreateCode ? "border-red-300" : "border-gray-200")}
               />
-              {thcDuplicateCreateCode ? <div className="mt-1 text-xs text-red-700">A THC with this code already exists.</div> : null}
+              {thcDuplicateCreateCode ? <div className="mt-1 text-xs text-red-700">An SHS with this code already exists.</div> : null}
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-600" htmlFor="create-thc-name">
@@ -1058,11 +1084,11 @@ export default function THCsClient({ adminId, role }: { adminId: string; role: A
       </Modal>
 
       {deleteThcId ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Confirm delete THC">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Confirm delete SHS">
           <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg">
-            <h2 className="text-lg font-semibold text-gray-900">Delete THC?</h2>
+            <h2 className="text-lg font-semibold text-gray-900">Delete SHS?</h2>
             <p className="mt-2 text-sm text-gray-600">
-              This only works when the THC has no technical committees and no standards. Remove or reassign those first if deletion is blocked.
+              This only works when the SHS has no technical committees and no standards. Remove or reassign those first if deletion is blocked.
             </p>
             {deleteThcId ? (
               <p className="mt-2 text-xs text-gray-500">

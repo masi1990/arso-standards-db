@@ -251,7 +251,7 @@ export default function EditStandardClient({ id, role }: { id: string; role: Adm
     onError: (e: Error) => setHsError(e.message),
   });
 
-  const headings = tariffHeadingsQuery.data ?? [];
+  const headings = React.useMemo(() => tariffHeadingsQuery.data ?? [], [tariffHeadingsQuery.data]);
   const headingLabel = React.useMemo(() => {
     const found = headings.find((h) => h.heading === draftHsHeading);
     if (!found) return draftHsHeading || "";

@@ -2,7 +2,7 @@
 
 ARSO Standards DB is a monorepo that contains:
 - A **Next.js (App Router)** frontend for searching standards, viewing tariff mappings, generating reports, and admin screens.
-- An **Express + Prisma** backend API backed by **PostgreSQL** and **Redis**, with built-in **metrics**, **health checks**, **audit logging**, and **rate limiting**.
+- An **Express + Prisma** backend API backed by **PostgreSQL**, with in-memory caching for dashboard/token rate windows, plus **metrics**, **health checks**, **audit logging**, and **rate limiting**.
 
 ### Architecture overview
 
@@ -11,9 +11,9 @@ ARSO Standards DB is a monorepo that contains:
   - Main routes: `/`, `/dashboard`, `/verify`, `/admin/login`, `/admin/dashboard`.
 - **Backend**: `backend/` (Express)
   - API base: `/api/*`
-  - Services: PostgreSQL (Prisma), Redis (cache + rate limit), Prometheus metrics.
+  - Services: PostgreSQL (Prisma), in-process cache, Prometheus metrics.
 - **Database schema**: `prisma/schema.prisma`
-- **Local dev**: `docker-compose.yml` (Postgres + Redis + dev containers)
+- **Local dev**: `docker-compose.yml` (Postgres + dev containers)
 - **Kubernetes (prod)**: `k8s/production/`
 - **OpenAPI**: `docs/api/openapi.yaml`
 - **CI/CD**: `.github/workflows/deploy.yml`
@@ -21,9 +21,8 @@ ARSO Standards DB is a monorepo that contains:
 ### Prerequisites
 
 - **Node.js**: 20+
-- **Docker**: Docker Desktop / Engine (for local Postgres + Redis)
+- **Docker**: Docker Desktop / Engine (for local Postgres)
 - **PostgreSQL**: 15+ (if not using Docker)
-- **Redis**: 7+ (if not using Docker)
 
 ### Setup (local development)
 
@@ -79,7 +78,6 @@ Required:
 
 Common:
 - **`PORT`**: default `8000`
-- **`REDIS_URL`**: default `redis://localhost:6379`
 - **`FRONTEND_URL`**: used for CORS allow-list
 - **`CORS_ALLOWED_ORIGINS`**: comma-separated list for CORS
 
@@ -118,7 +116,7 @@ Rate limiting:
 ### Performance notes (implementation pointers)
 
 - **Indexes**: core tables have indexes in `prisma/schema.prisma`. Add migrations after schema changes.
-- **Redis caching**: see `backend/src/lib/cache.ts` for a reusable `cacheGetOrSetJson` helper and TTL-based caching.
+- **In-memory caching**: see `backend/src/lib/cache.ts` and `backend/src/lib/memoryKv.ts` for TTL-based helpers (single Node process).
 - **Prisma query optimization**: prefer `select` over `include` when you don’t need full related objects.
 - **N+1 prevention**: prefer `include` for relations and/or request-scoped batching with `backend/src/lib/dataloader.ts`.
 - **Pagination**: cursor helpers in `backend/src/lib/pagination.ts` (use `cursor` + `skip: 1` with Prisma).
@@ -246,9 +244,119 @@ Workflow: `.github/workflows/deploy.yml`
 
 - **Frontend lint prompts in CI**: ensure `frontend/.eslintrc.json` exists (it does in this repo).
 - **CORS errors**: set `FRONTEND_URL` and/or `CORS_ALLOWED_ORIGINS` on the backend to match your frontend origin.
-- **Redis connection errors**: verify `REDIS_URL` and that Redis is reachable.
+- **Dashboard cache / popular searches**: stored in-process; restarting the API clears them (no external cache).
 - **Prisma migration readiness failing**: `GET /api/health/ready` checks `_prisma_migrations`; run migrations (`prisma migrate deploy` in prod).
 - **Ingress routes**: `/api` must route to backend, `/` to frontend (see `k8s/production/ingress.yaml`).
+
+### Seed instructions (standards + HS mappings)
+
+Use this when you want to seed standards in this format:
+`Standard Number, Title, Category, HS Code (EAC)`.
+`HS Code (EAC)` may contain one code or multiple codes separated by commas.
+
+Current seed logic is in `prisma/seed.ts` and targets `ARSO/TC 01` by default.
+If your goal is to load standards per Technical Committee, use the workflow below:
+- standards are parsed by `parseTc01MetrologyStandards(...)`
+- category labels are normalized by `normalizeCategoryHeader(...)`
+- HS mappings are read from `tc01HsMappingSeeds`
+
+#### 1) Prepare your source block
+
+- Keep one standard per line (English rows are enough for `titleEn`).
+- Group rows under category headers exactly as expected by the parser.
+- Use `N/A` when a standard has no HS mapping.
+
+Accepted category headers and enum mapping:
+- `Products (Goods)` -> `Products_Goods`
+- `Services` -> `Services`
+- `Tests, analysis, sampling` -> `Tests_Analysis_Sampling`
+- `Codes, glossaries, units` -> `Codes_Glossaries_Units`
+
+Recommended row format:
+`ARS 2-13:1986(E), Quantities and units of solid state physics, Codes, glossaries, units, N/A`
+
+For products with multiple HS codes, keep them comma-separated in the HS field:
+`ARS 99:2020(E), Example product title, Products (Goods), 6401.00.00,6402.00.00`
+
+#### 2) Transform each row to seed-ready fields
+
+From `ARS 2-13:1986(E), Quantities and units of solid state physics, Codes, glossaries, units, 6401.00.00,6402.00.00`:
+- `arsNumber`: `ARS 2-13:1986`
+- `year`: `1986`
+- `titleEn`: `Quantities and units of solid state physics`
+- `category`: `Codes_Glossaries_Units`
+- `hsCodes`: `["6401.00.00", "6402.00.00"]`
+
+HS normalization rules:
+- `N/A` -> do not add an entry in `tc01HsMappingSeeds`
+- `6401.00.00,6402.00.00` -> split by comma and trim each code
+- first HS code becomes `isPrimary=true`; remaining are `isPrimary=false`
+
+#### 3) Best way to seed per Technical Committee
+
+Recommended pattern (scales better than editing one hardcoded committee each time):
+
+1. Keep one input block per committee:
+   - `tc01MetrologyRaw`
+   - `tc02Raw`
+   - `tc03Raw`
+   - etc.
+2. Keep one HS mapping list per committee:
+   - `tc01HsMappingSeeds`
+   - `tc02HsMappingSeeds`
+   - etc.
+3. Process committees one by one in a small configuration loop:
+   - committee code (example `ARSO/TC 02`)
+   - raw standards block
+   - hs mappings list
+4. For each committee in the loop:
+   - find committee by `code`
+   - parse standards
+   - upsert `Standard` with that committee `tcId` and `thcId`
+   - upsert `TariffLine` and `StandardHSMapping` for non-`N/A` rows
+
+This avoids repeatedly changing `where: { code: "ARSO/TC 01" }` and reduces mistakes.
+
+#### 4) Minimum change approach (current file structure)
+
+If you do not want to refactor yet, you can still seed per committee by duplicating the existing TC01 pattern:
+
+1. Duplicate parser input + mapping structures for your target committee.
+2. Replace TC lookup from `ARSO/TC 01` to your target (example `ARSO/TC 02`).
+3. Repeat for each committee dataset.
+
+Example mapping structure:
+
+```ts
+const tc01HsMappingSeeds: Tc01HsMappingSeed[] = [
+  { arsNumber: "ARS 2-13:1986", hsCodes: ["6401.00.00", "6402.00.00"], unit: "unit" },
+];
+```
+
+#### 5) Run seed safely
+
+From workspace root:
+
+```bash
+npm run prisma:generate
+npm exec --workspace @arso/backend prisma db seed
+```
+
+Before running, ensure `DATABASE_URL` is set in your environment or `.env`.
+
+#### 6) Post-seed verification checklist
+
+- Confirm seed logs show expected counters for each committee you loaded.
+- Confirm standards exist with expected fields (`arsNumber`, `category`, `year`).
+- Confirm `StandardHSMapping` exists only for non-`N/A` rows.
+- Spot-check one standard with multiple HS codes and verify only first mapping is primary.
+- Spot-check that standards are linked to the correct `tcId` / `thcId` for that committee.
+
+Optional Prisma Studio spot-check:
+
+```bash
+npm exec --workspace @arso/backend prisma studio
+```
 
 ### Contributing
 

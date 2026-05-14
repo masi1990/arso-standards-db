@@ -54,6 +54,7 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image).*)"],
+  // Skip all Next internals (RSC, static, image, etc.) so locale middleware never touches them.
+  matcher: ["/((?!_next/).*)"],
 };
 
